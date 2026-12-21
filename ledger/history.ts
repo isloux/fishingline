@@ -1,6 +1,6 @@
 import { AbiCoder } from "ethers";
 import { foldOrder } from "./hash";
-import { Hex32, Knockout, LedgerError, LedgerEvent } from "./types";
+import { LedgerError, type Hex32, type Knockout, type LedgerEvent } from "./types";
 
 /**
  * A history as the actions that made it, without anything derived from them: no positions,

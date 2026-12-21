@@ -13,8 +13,8 @@ The same application runs on either of two backends:
 | Sign-in | The player's account key | Username and password |
 | Who pays | A paymaster you fund pays players' gas | Nobody, you host the server |
 
-There is **no web interface** in this repository. A frontend would use the library in
-[`ledger/`](ledger/). Read [OPEN_ISSUES.md](OPEN_ISSUES.md) before deploying for real.
+The web app in [`web/`](web/) runs on both, in English and French. Read
+[OPEN_ISSUES.md](OPEN_ISSUES.md) before deploying for real.
 
 ## Install
 
@@ -24,6 +24,7 @@ You need Node 22 or later. Older versions crash when loading the SQLite library.
 nvm use          # reads .nvmrc
 npm ci
 npm run compile
+npm run web:build        # the web app, into web/build
 ```
 
 ## Roles
@@ -47,7 +48,7 @@ npm run server
 | `ORIGIN` | `http://localhost:3000` | The exact address people use. Writes from any other are refused |
 | `PORT`, `HOST` | `3000`, `127.0.0.1` | Where the server listens |
 | `TRUST_PROXY` | `false` | `true` only behind a proxy that sets `X-Forwarded-For` |
-| `STATIC_DIR` | none | Folder of a built frontend to serve from the same address |
+| `STATIC_DIR` | none | `web/build`, to serve the web app from the same address |
 
 For real use:
 
@@ -136,6 +137,19 @@ DIRECTOR=0x<director> npx hardhat run scripts/create-season.ts --network anvilZk
 If the superuser is a multisig, make these calls through it instead. For Sepolia, use
 `--network zkSyncSepolia`.
 
+### The web app
+
+```bash
+npm run web:build
+node web/scripts/ledger-json.mjs zkSyncSepolia      # adds the contract addresses to web/build
+```
+
+Then put `web/build` on any static web host that answers unknown paths with `index.html`. Repeat
+both commands after deploying again.
+
+Each player's account is a key kept in their browser, so the app accepts keys **only on the local
+node and on Sepolia**. The superuser imports their own key on the Account page, and needs ETH.
+
 ### Looking after the paymaster
 
 ```bash
@@ -156,7 +170,10 @@ the owner approves their code with `setApprovedAccountCode`. See
 
 ## Run a tournament
 
-The steps are the same on both backends.
+The steps are the same on both backends. In the app, the superuser works from the Admin page, and
+the director opens the tournament and chooses "Run this tournament". Eliminations are kept on the
+director's phone until they are recorded, so a lost connection does no harm. Direct a tournament
+from one device at a time.
 
 | Step | Who | Call |
 |---|---|---|
@@ -181,6 +198,12 @@ Things to know:
 - A tournament's date is that of its `TournamentStarted` event, on both backends.
 - A director can `cancelTournament` before it is finished.
 - No tournament can be created or started after its season ends.
+
+## Points and ranking
+
+The app calculates these from places and knockouts; no backend stores them. The formula is in
+[`web/src/lib/points.ts`](web/src/lib/points.ts). Changing it changes past seasons too. Only locked
+tournaments count, equal points share a rank, and tournaments are numbered by start date.
 
 ## Correcting a mistake
 
@@ -271,7 +294,7 @@ header; see `browser()` in [`test/helpers/backends.ts`](test/helpers/backends.ts
 
 ### Calling the server directly
 
-Without a frontend, you can use the HTTP API. Every method is a `POST` to
+Without the app, you can use the HTTP API. Every method is a `POST` to
 `/api/ledger/<method>` with its arguments in `args`, and writes need the `Origin` header.
 
 ```bash
@@ -298,6 +321,19 @@ npm run gas            # gas benchmark
 # sponsored transactions end to end, with anvil-zksync running on port 8011
 npm run test:aa
 ```
+
+To work on the app, with the server or a local node running:
+
+```bash
+cd web
+npm run dev                          # SQLite server on port 3000 (API=http://... to change)
+NETWORK=anvilZkSync npm run dev      # contracts of deployments/anvilZkSync.json
+npm run check && npm test
+```
+
+`npm run test:e2e` plays a tournament in a real browser on both backends. Before it, run
+`npm run build` here and `npm run server:build` at the top, free port 8011, and once
+`npx playwright install --with-deps chromium`.
 
 The SQLite backend mirrors the contracts' rules. Change both together;
 `test/backend/Parity.test.ts` fails if they differ. [CLAUDE.md](CLAUDE.md) describes the design.

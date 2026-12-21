@@ -1,0 +1,12 @@
+{
+  "extends": "$app/tsconfig",
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "checkJs": false,
+    "types": ["$app/types", "node"],
+    "paths": { "$ledger/*": ["../ledger/*"], "$lib/*": ["./src/lib/*"] }
+  },
+  "include": ["src", "e2e", "*"],
+  "exclude": ["src/service-worker"]
+}

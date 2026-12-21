@@ -1,5 +1,5 @@
 import { AbiCoder, keccak256, toUtf8Bytes } from "ethers";
-import { Hex32, Knockout, ZERO_HASH } from "./types";
+import { ZERO_HASH, type Hex32, type Knockout } from "./types";
 import { encodeName } from "./username";
 
 /**

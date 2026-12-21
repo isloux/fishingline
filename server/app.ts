@@ -206,11 +206,19 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   // Tells the frontend which backend it was deployed with; see createLedger().
   app.get("/ledger.json", async () => ({ backend: "sqlite", apiUrl: "/api" }));
 
+  // The page itself carries a content security policy; these cannot be set from there.
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("x-content-type-options", "nosniff");
+    reply.header("x-frame-options", "DENY");
+    reply.header("referrer-policy", "same-origin");
+  });
+
   if (opts.staticDir) {
     await app.register(fastifyStatic, { root: resolve(opts.staticDir) });
     // Client-side routes all start from index.html.
     app.setNotFoundHandler((req, reply) =>
-      req.method === "GET" ? reply.sendFile("index.html") : reply.code(404).send()
+      // A script missing after an upgrade must not be answered with a page.
+      req.method === "GET" && !req.url.startsWith("/_app/") ? reply.sendFile("index.html") : reply.code(404).send()
     );
   }
   return app;

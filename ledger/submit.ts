@@ -1,4 +1,4 @@
-import { Knockout, Ledger, LedgerError } from "./types";
+import { LedgerError, type Knockout, type Ledger } from "./types";
 import { eliminationOrder } from "./order";
 
 /**

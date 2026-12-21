@@ -17,7 +17,13 @@ needs all three replaced; usernames claimed on an old registry do not carry over
 - **Replace the key in `.env`.** The commented-out private key on line 2 was printed in a Claude
   Code session during the review. Replace it if it controls anything of value, then delete it.
 
+- **Passkey sign-in for mainnet.** On zkSync the app keeps the player's key in the browser, so it
+  refuses any network but the local node and Sepolia.
+
 ## Accepted limits
+
+- **One directing device at a time.** If two phones record different busts, the app stops and asks
+  the director to discard the ones that no longer fit.
 
 - **An abuser can still use up a day.** The daily budget bounds the money lost, not the
   disruption: whoever exhausts the budget, or the 100 newcomer claims, blocks sponsorship until

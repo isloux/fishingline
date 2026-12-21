@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Notary for live Texas Hold'em freezeout tournaments, deployable on either of two backends: smart contracts on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18), or a Node server storing everything in SQLite. There is no frontend here; one would use `ledger/`. `README.md` covers deployment and use; the contract NatSpec documents the rules.
+Notary for live Texas Hold'em freezeout tournaments, deployable on either of two backends: smart contracts on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18), or a Node server storing everything in SQLite. `web/` is the app, for both. `README.md` covers deployment and use; the contract NatSpec documents the rules.
 
 Use Node 22 or later (`nvm use`): `better-sqlite3` crashes on 21, so `npm test` as a whole needs 22 too.
 
@@ -24,6 +24,7 @@ npm run server:build                 # compile the SQLite server to dist/ (neede
 npm run server                       # run it; settings in .env.server (see .env.server.example)
 npm run server:admin -- <command>    # superuser | revoke | password | backup [--editable] | swap [--apply]
 ACTION=export|check|redeploy FILE=x.json npx hardhat run scripts/manager-history.ts   # correct a past result on zkSync
+npm run web:build                    # web app into web/build. In web/: npm run check | test | test:e2e (both backends; needs both builds and port 8011)
 npm run paymaster                    # scripts/paymaster-admin.ts (ACTION=status|fund|withdraw|budget|operator|pause|unpause)
 ```
 
@@ -43,6 +44,8 @@ The same application runs on either backend:
 - **`server/`** — SQLite mode only. `sqliteLedger.ts` holds the rules, `auth.ts` passwords and sessions, `app.ts` the HTTP API. It reads `.env.server`, never `.env`, which holds the deployer key.
 - Sign-in and account recovery differ by backend, so they are on the two classes, not on `Ledger`.
 - **What each guarantees:** on zkSync nobody can rewrite a result. In SQLite mode the hashes and the append-only event table catch mistakes, but whoever controls the server can rewrite everything.
+
+- **`web/`** — SvelteKit 3 static app with its own `package.json` (newer TypeScript); it imports `../ledger` as `$ledger`, whose ethers comes from the root `node_modules`. `club.ts` derives everything shown from one `events()` call, then polls for newer ones; `restarts()` notices a swapped history. Points and rankings exist only here (`points.ts`), with no old versions. The director's busts wait in localStorage (`pending.ts`) and go through `submitOrder`, so sending twice is harmless. Contract code is imported only in zkSync mode. Texts are in `i18n.svelte.ts`, English and French.
 
 Design invariants that span files:
 

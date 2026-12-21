@@ -1,5 +1,5 @@
 import { foldOrder, resultsHash } from "./hash";
-import { EntryStatus, Hex32, Knockout, Ledger, LedgerError, TournamentStatus } from "./types";
+import { EntryStatus, LedgerError, TournamentStatus, type Hex32, type Knockout, type Ledger } from "./types";
 
 export interface Standing {
   entryIdx: number;

@@ -1,4 +1,4 @@
-import { Entry } from "./types";
+import type { Entry } from "./types";
 
 /** The entries that are out, in the order they went. */
 export const eliminationOrder = (entries: Entry[]): Entry[] =>
