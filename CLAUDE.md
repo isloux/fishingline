@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Notary for live Texas Hold'em freezeout tournaments, deployable on either of two backends: smart contracts on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18), or a Node server storing everything in SQLite. There is no frontend here; one would use `ledger/`. No README; the contract NatSpec is the real documentation.
+Notary for live Texas Hold'em freezeout tournaments, deployable on either of two backends: smart contracts on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18), or a Node server storing everything in SQLite. There is no frontend here; one would use `ledger/`. `README.md` covers deployment and use; the contract NatSpec documents the rules.
 
 Use Node 22 or later (`nvm use`): `better-sqlite3` crashes on 21, so `npm test` as a whole needs 22 too.
 
