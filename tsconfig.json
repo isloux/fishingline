@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "es2022",
+    "lib": ["es2023", "dom", "dom.iterable"],
     "module": "commonjs",
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,
@@ -8,5 +9,5 @@
     "skipLibCheck": true,
     "resolveJsonModule": true
   },
-  "include": ["./hardhat.config.ts", "./test/**/*.ts", "./scripts/**/*.ts", "./typechain-types/**/*.ts"]
+  "include": ["./hardhat.config.ts", "./test/**/*.ts", "./scripts/**/*.ts", "./ledger/**/*.ts", "./server/**/*.ts", "./typechain-types/**/*.ts"]
 }

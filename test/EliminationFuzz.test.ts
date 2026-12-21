@@ -3,6 +3,9 @@ import { ethers } from "hardhat";
 import { time } from "@nomicfoundation/hardhat-network-helpers";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import type { PlayerRegistry, TournamentManager } from "../typechain-types";
+import { foldOrder, resultsHash } from "../ledger/hash";
+import { NO_ELIMINATOR } from "../ledger/types";
+import { MAX_SLOTS, Op, Rng, plan, rng } from "./helpers/tournamentPlan";
 
 /**
  * Randomised tournaments checked against an independent model.
@@ -27,99 +30,7 @@ const SEED = Number(process.env.SEED ?? 20260101);
 const ROUNDS = Number(process.env.ROUNDS ?? 25);
 
 const DAY = 24 * 60 * 60;
-const NO_ELIMINATOR = 65535;
-const MAX_SLOTS = 40; // players claimed up front; one slot is one player
-const coder = ethers.AbiCoder.defaultAbiCoder();
 const name32 = (s: string) => ethers.encodeBytes32String(s);
-
-/** Small deterministic PRNG, so a failing round can be replayed from its seed. */
-function rng(seed: number) {
-  let a = seed >>> 0;
-  const next = () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return {
-    next,
-    int: (lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1)), // inclusive
-    pick: <T>(xs: T[]): T => xs[Math.floor(next() * xs.length)],
-  };
-}
-type Rng = ReturnType<typeof rng>;
-
-// ------------------------------------------------------------------ model
-
-type St = "reg" | "wd" | "ns" | "out";
-type ModelEntry = { slot: number; st: St; pos?: number; by?: number };
-type Op =
-  | { k: "register"; slot: number }
-  | { k: "withdraw"; slot: number }
-  | { k: "start" }
-  | { k: "noshow"; idx: number }
-  | { k: "close" }
-  | { k: "bust"; idx: number; by: number };
-
-type Plan = { ops: Op[]; entries: ModelEntry[]; order: { entryIdx: number; by: number }[] };
-
-/** Builds a legal sequence of operations and the model's view of where it ends up. */
-function plan(r: Rng): Plan {
-  const entries: ModelEntry[] = [];
-  const ops: Op[] = [];
-  const order: Plan["order"] = [];
-  let nextSlot = 0;
-
-  const survivors = () => entries.map((e, i) => (e.st === "reg" ? i : -1)).filter((i) => i >= 0);
-  const register = () => {
-    ops.push({ k: "register", slot: nextSlot });
-    entries.push({ slot: nextSlot++, st: "reg" });
-  };
-  const bust = () => {
-    const idx = r.pick(survivors());
-    // Eliminator: nobody credited, or any entry that played (still in, or already out).
-    const eligible = entries.map((e, i) => (i !== idx && (e.st === "reg" || e.st === "out") ? i : -1)).filter((i) => i >= 0);
-    const by = eligible.length === 0 || r.next() < 0.35 ? NO_ELIMINATOR : r.pick(eligible);
-    ops.push({ k: "bust", idx, by });
-    entries[idx].st = "out";
-    entries[idx].pos = order.length + 1;
-    entries[idx].by = by;
-    order.push({ entryIdx: idx, by });
-  };
-
-  // Registering: a field, some of whom change their mind before the start.
-  const initial = r.int(2, 10);
-  for (let i = 0; i < initial; i++) register();
-  for (let i = 0; i < entries.length; i++) {
-    if (survivors().length > 2 && r.next() < 0.2) {
-      ops.push({ k: "withdraw", slot: entries[i].slot });
-      entries[i].st = "wd";
-    }
-  }
-  ops.push({ k: "start" });
-
-  // Running with late registration open: arrivals, no-shows and busts in any order.
-  const steps = r.int(0, 14);
-  for (let s = 0; s < steps; s++) {
-    const roll = r.next();
-    if (roll < 0.3 && nextSlot < MAX_SLOTS) {
-      register();
-    } else if (roll < 0.5 && survivors().length >= 2) {
-      const idx = r.pick(survivors());
-      ops.push({ k: "noshow", idx });
-      entries[idx].st = "ns";
-    } else if (survivors().length >= 2) {
-      bust();
-    }
-  }
-
-  // The field is declared final, then play out to a single survivor.
-  ops.push({ k: "close" });
-  while (survivors().length > 1) bust();
-
-  return { ops, entries, order };
-}
 
 // ------------------------------------------------------------------ harness
 
@@ -219,12 +130,6 @@ describe("elimination fuzz", () => {
       }));
   }
 
-  const fold = (busts: { entryIdx: number; by: number }[]) =>
-    busts.reduce(
-      (h, b) => ethers.keccak256(coder.encode(["bytes32", "uint16", "uint16"], [h, b.entryIdx, b.by])),
-      ethers.ZeroHash
-    );
-
   // ----------------------------------------------------------- valid play
 
   describe("legal tournaments", () => {
@@ -271,17 +176,17 @@ describe("elimination fuzz", () => {
         );
 
         // --- the order hash, three ways: model, events, and the other batching
-        const modelHash = fold(p.order);
+        const modelHash = foldOrder(p.order);
         expect(tnA.orderHash, "orderHash vs model").to.equal(modelHash);
         expect((await manager.tournaments(b)).orderHash, "batching changed the hash").to.equal(modelHash);
 
         const events = await replay(a);
         expect(events.map(({ entryIdx, by }) => ({ entryIdx, by })), "event order").to.deep.equal(p.order);
         expect(events.map((e) => e.pos), "emitted positions").to.deep.equal(p.order.map((_, i) => i + 1));
-        expect(fold(events), "orderHash from replayed events").to.equal(modelHash);
+        expect(foldOrder(events), "orderHash from replayed events").to.equal(modelHash);
 
         // --- the committed result
-        const expectedResult = ethers.keccak256(coder.encode(["uint32", "uint32", "bytes32"], [a, playedCount, modelHash]));
+        const expectedResult = resultsHash(a, playedCount, modelHash);
         expect(await manager.computeResultsHash(a), "resultsHash").to.equal(expectedResult);
       });
     }

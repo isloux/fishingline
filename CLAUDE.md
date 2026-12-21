@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-On-chain notary for live Texas Hold'em freezeout tournaments on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18). No README; the contract NatSpec is the real documentation.
+Notary for live Texas Hold'em freezeout tournaments, deployable on either of two backends: smart contracts on zkSync Era (Hardhat + TypeScript, Solidity 0.8.24, OpenZeppelin 5, zksolc 1.5.18), or a Node server storing everything in SQLite. There is no frontend here; one would use `ledger/`. No README; the contract NatSpec is the real documentation.
+
+Use Node 22 or later (`nvm use`): `better-sqlite3` crashes on 21, so `npm test` as a whole needs 22 too.
 
 ## Commands
 
@@ -16,6 +18,11 @@ npx hardhat test --grep "claiming a username"      # one test by name
 npm run test:aa                      # real sponsored-tx e2e (test/Sponsored.anvil.test.ts); needs anvil-zksync on :8011. Run ONLY this file on that network: the other suites use Hardhat Network helpers
 npm run gas                          # scripts/gas.ts benchmark (FIELD=8 to change field size)
 npm run deploy:local | deploy:sepolia              # deploy/001_deploy_core.ts
+npm run typecheck                    # tsc --noEmit
+npm run abi                          # regenerate ledger/contract/abi.ts after changing a contract
+npm run server:build                 # compile the SQLite server to dist/ (needed before the next two)
+npm run server                       # run it; settings in .env.server (see .env.server.example)
+npm run server:admin -- <command>    # superuser | revoke | password | backup
 npm run paymaster                    # scripts/paymaster-admin.ts (ACTION=status|fund|withdraw|operator|pause|unpause)
 ```
 
@@ -29,9 +36,18 @@ Three contracts in `contracts/`, all `Ownable2Step` (the owner is the "superuser
 - **TournamentManager** — seasons and tournaments with a status machine (Registering → Running → Finished → Locked, or Cancelled), per-entry status, and directors. It depends on the registry via the `IPlayerRegistry` interface declared in the same file.
 - **TournamentPaymaster** — sponsors gas so players and directors hold no ETH. Closed by default: an allowlist of (target, selector) pairs, per-sender cooldown (operators exempt), and a max-gas cap. Superuser-only calls (`lockResults`, `amend`, `createSeason`, `createTournament`) are deliberately NOT allowlisted. The deploy script's selector list must be kept in sync when adding player/director functions.
 
+The same application runs on either backend:
+
+- **`ledger/`** (browser-safe) — the `Ledger` interface in `types.ts`, implemented by `ContractLedger` (zkSync) and `HttpLedger` (SQLite server). `createLedger(config)` picks one from a deployment file's `backend` field; a file without it means zkSync. `verify.ts` rebuilds standings from events, `submit.ts` sends a long elimination order in resumable parts.
+- **`server/`** — SQLite mode only. `sqliteLedger.ts` holds the rules, `auth.ts` passwords and sessions, `app.ts` the HTTP API. It reads `.env.server`, never `.env`, which holds the deployer key.
+- Sign-in and account recovery differ by backend, so they are on the two classes, not on `Ledger`.
+- **What each guarantees:** on zkSync nobody can rewrite a result. In SQLite mode the hashes and the append-only event table catch mistakes, but whoever controls the server can rewrite everything.
+
 Design invariants that span files:
 
-- **Places are derived, never stored.** The manager keeps only the elimination order (as a running keccak hash fold of `(prevHash, entryIdx, by)`, emitted via `Eliminated` events) and field size; `placeOf()` computes places. Clients rebuild standings by replaying events and verify against the on-chain hash — `test/Reconstruction.test.ts` mirrors the fold in `foldOrder()`, so changing the hash encoding in `eliminate()` breaks it.
+- **`server/sqliteLedger.ts` mirrors the contracts**: same checks, same order, same error names, same events and hashes. Change a rule in one and change the other; `test/backend/Parity.test.ts` runs the same random calls on both and fails if they differ (`SEED=`, `ROUNDS=` to replay or widen).
+
+- **Places are derived, never stored.** The manager keeps only the elimination order (as a running keccak hash fold of `(prevHash, entryIdx, by)`, emitted via `Eliminated` events) and field size; `placeOf()` computes places. Clients rebuild standings by replaying events and verify against the on-chain hash — `foldOrder()` in `ledger/hash.ts` mirrors the fold, so changing the hash encoding in `eliminate()` breaks it.
 - **Storage packing is load-bearing.** Struct field order is chosen so hot-path data shares slots (see `@dev` comments on `Player`, `Season`, and the tournament/entry structs). Reordering fields costs gas; `hardhat.config.ts` emits `storageLayout`.
 - `by == 65535` (`NO_ELIMINATOR`) is the sentinel for a bust with no credited knockout; entry indexes are capped below it.
 - Schedules/blind levels are intentionally off-chain; the chain only records that the director closed late registration.

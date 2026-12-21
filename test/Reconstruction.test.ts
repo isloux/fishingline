@@ -3,6 +3,8 @@ import { ethers } from "hardhat";
 import { time } from "@nomicfoundation/hardhat-network-helpers";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import type { PlayerRegistry, TournamentManager } from "../typechain-types";
+import { foldOrder, resultsHash } from "../ledger/hash";
+import { Knockout, NO_ELIMINATOR } from "../ledger/types";
 
 /**
  * The contract no longer stores the elimination order — only a running hash of it.
@@ -11,24 +13,9 @@ import type { PlayerRegistry, TournamentManager } from "../typechain-types";
  */
 const DAY = 24 * 60 * 60;
 const FIELD = 9;
-const NO_ELIMINATOR = 65535;
 
-const coder = ethers.AbiCoder.defaultAbiCoder();
 const name32 = (s: string) => ethers.encodeBytes32String(s);
 const ko = (entryIdx: number, by: number = NO_ELIMINATOR) => ({ entryIdx, by });
-
-type Bust = { entryIdx: number; by: number };
-
-/** The same fold the contract applies in eliminate(). */
-function foldOrder(busts: Bust[]): string {
-  let h = ethers.ZeroHash;
-  for (const b of busts) {
-    h = ethers.keccak256(
-      coder.encode(["bytes32", "uint16", "uint16"], [h, b.entryIdx, b.by])
-    );
-  }
-  return h;
-}
 
 describe("frontend reconstruction", () => {
   let registry: PlayerRegistry;
@@ -62,7 +49,7 @@ describe("frontend reconstruction", () => {
   });
 
   /** Replays Eliminated events in chain order, exactly as the frontend would. */
-  async function replayOrder(): Promise<Bust[]> {
+  async function replayOrder(): Promise<Knockout[]> {
     const logs = await manager.queryFilter(manager.filters.Eliminated(0));
     return logs
       .sort((a, b) =>
@@ -99,14 +86,8 @@ describe("frontend reconstruction", () => {
     await manager.lockResults(0);
 
     const order = await replayOrder();
-    const confirmedCount = (await manager.tournaments(0)).confirmedCount;
-
-    const rebuilt = ethers.keccak256(
-      coder.encode(
-        ["uint32", "uint32", "bytes32"],
-        [0, confirmedCount, foldOrder(order)]
-      )
-    );
+    const confirmedCount = Number((await manager.tournaments(0)).confirmedCount);
+    const rebuilt = resultsHash(0, confirmedCount, foldOrder(order));
 
     expect(rebuilt).to.equal(await manager.computeResultsHash(0));
     expect(rebuilt).to.equal((await manager.tournaments(0)).resultsHash);
@@ -195,8 +176,8 @@ describe("frontend reconstruction", () => {
     // Filter args are positional over every parameter, indexed or not.
     const mine = await manager.queryFilter(
       manager.filters.Registered(
-        null,
-        null,
+        undefined,
+        undefined,
         await registry.userIdOf(players[0].address)
       )
     );

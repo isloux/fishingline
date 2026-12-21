@@ -11,7 +11,12 @@
     "deploy:sepolia": "hardhat deploy-zksync --script 001_deploy_core.ts --network zkSyncSepolia",
     "deploy:local": "hardhat deploy-zksync --script 001_deploy_core.ts --network anvilZkSync",
     "paymaster": "hardhat run scripts/paymaster-admin.ts",
-    "gas": "hardhat run scripts/gas.ts"
+    "gas": "hardhat run scripts/gas.ts",
+    "abi": "hardhat run scripts/export-abi.ts",
+    "typecheck": "tsc --noEmit",
+    "server:build": "tsc -p tsconfig.server.json",
+    "server": "node dist/server/main.js",
+    "server:admin": "node dist/server/admin.js"
   },
   "devDependencies": {
     "@matterlabs/hardhat-zksync": "^1.5.0",
@@ -21,17 +26,27 @@
     "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
     "@nomicfoundation/hardhat-toolbox": "^5.0.0",
     "@openzeppelin/contracts": "^5.1.0",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/chai": "^4.3.20",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.10.0",
     "chai": "^4.5.0",
-    "ethers": "^6.13.4",
     "hardhat": "^2.22.17",
     "ts-node": "^10.9.2",
-    "typescript": "^5.7.2",
-    "zksync-ethers": "^6.15.0"
+    "typescript": "^5.7.2"
   },
   "dependencies": {
-    "dotenv": "^18.0.5"
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "argon2": "^0.45.3",
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.5",
+    "ethers": "^6.18.0",
+    "fastify": "^5.12.10",
+    "zksync-ethers": "^6.21.2"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

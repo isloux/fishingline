@@ -73,7 +73,7 @@ describe("TournamentPaymaster", () => {
 
     await paymaster.setAllowed(
       managerAddr,
-      manager.interface.getFunction("register(uint32)")!.selector,
+      manager.interface.getFunction("register").selector,
       true
     );
     await owner.sendTransaction({

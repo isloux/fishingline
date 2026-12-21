@@ -2,6 +2,7 @@ import { expect } from "chai";
 import * as hre from "hardhat";
 import { ethers } from "ethers";
 import { Wallet, Provider, Contract, ContractFactory, utils } from "zksync-ethers";
+import { LedgerError, createLedger, submitOrder, verifyTournament } from "../ledger";
 
 /**
  * End-to-end check of gas sponsorship under real native account abstraction.
@@ -249,5 +250,62 @@ describe("sponsored transactions (anvil-zksync)", function () {
     } finally {
       await (await rich.sendTransaction({ to: paymasterAddr, value: bal })).wait();
     }
+  });
+
+  it("plays a whole tournament through ContractLedger, with only the superuser paying", async () => {
+    await (
+      await paymaster.setAllowedBatch(
+        await manager.getAddress(),
+        ["withdraw", "markNoShow", "eliminate", "finish", "cancelTournament"].map(
+          (fn) => manager.interface.getFunction(fn)!.selector
+        ),
+        true
+      )
+    ).wait();
+    const config = {
+      backend: "zksync" as const,
+      contracts: {
+        PlayerRegistry: await registry.getAddress(),
+        TournamentManager: await manager.getAddress(),
+        TournamentPaymaster: paymasterAddr,
+      },
+    };
+    const ledgerOf = (signer?: Wallet) => {
+      const l = createLedger(config, { provider, signer });
+      if (l.kind !== "zksync") throw new Error("wrong backend");
+      return l;
+    };
+    const superuser = ledgerOf(rich);
+    const boss = ledgerOf(director);
+    const t = await superuser.createTournament(0, director.address);
+
+    const wallets = Array.from({ length: 5 }, newWallet);
+    const people = wallets.map(ledgerOf);
+    for (const p of people) {
+      await p.claimUsername(`p-${uniq()}`);
+      await p.register(t);
+    }
+    await people[4].withdraw(t);
+    await boss.startTournament(t);
+    await boss.markNoShow(t, [3]);
+    await boss.closeLateReg(t);
+    await submitOrder(boss, t, [{ entryIdx: 2, by: 0 }, { entryIdx: 0, by: 1 }]);
+
+    // A refused call is named, and never sent.
+    const nonce = await provider.getTransactionCount(wallets[0].address);
+    const refusal = await people[0].register(t).catch((e) => e);
+    expect(refusal).to.be.instanceOf(LedgerError);
+    expect(refusal.code).to.equal("LateRegHasClosed");
+    expect(await provider.getTransactionCount(wallets[0].address)).to.equal(nonce);
+
+    await boss.finish(t, ethers.ZeroHash);
+    await superuser.lockResults(t);
+    const doomed = await superuser.createTournament(0, director.address);
+    await boss.cancelTournament(doomed, "venue closed");
+
+    const v = await verifyTournament(ledgerOf(), t);
+    expect(v.problems).to.deep.equal([]);
+    expect(v.standings.map((s) => s.place)).to.deep.equal([2, 1, 3, 0, 0]);
+    for (const w of [...wallets, director]) expect(await provider.getBalance(w.address)).to.equal(0n);
   });
 });

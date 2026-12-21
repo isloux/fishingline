@@ -14,9 +14,16 @@ coverage.json
 # other env files, in case one is added later
 .env.*
 !.env.example
+!.env.server.example
 
 # local tooling and notes, not project source
 .cache/
 *.log
 /foundryup-zksync
 /2026-10-02-*.txt
+
+# SQLite backend: build output and databases
+/dist/
+/data/
+*.db
+*.db-*

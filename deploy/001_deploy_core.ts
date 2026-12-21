@@ -44,6 +44,8 @@ export default async function (hre: HardhatRuntimeEnvironment) {
     [owner]
   );
   const registryAddr = await registry.getAddress();
+  // Where clients start reading events: nothing of ours is older.
+  const deployBlock = (await registry.deploymentTransaction()!.wait())!.blockNumber;
   console.log(`PlayerRegistry      ${registryAddr}`);
 
   const manager = await deployer.deploy(
@@ -82,6 +84,7 @@ export default async function (hre: HardhatRuntimeEnvironment) {
     sel(mIface, "markNoShow(uint32,uint16[])"),
     sel(mIface, "eliminate(uint32,(uint16,uint16)[])"),
     sel(mIface, "finish(uint32,bytes32)"),
+    sel(mIface, "cancelTournament(uint32,string)"),
   ];
 
   await (
@@ -114,10 +117,12 @@ export default async function (hre: HardhatRuntimeEnvironment) {
 
   // --- record the addresses for the frontend
   const out = {
+    backend: "zksync", // see createLedger() in ledger/index.ts
     network: hre.network.name,
     chainId: Number((await deployer.zkWallet.provider.getNetwork()).chainId),
     deployedAt: new Date().toISOString(),
     owner,
+    deployBlock,
     contracts: {
       PlayerRegistry: registryAddr,
       TournamentManager: managerAddr,

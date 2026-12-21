@@ -1,19 +1,18 @@
 # Open issues
 
 From the code review of 2026-12-21. Line numbers are as of that date.
+Updated the same day, when the SQLite backend was added.
 
 | # | Issue | Where | Priority |
 |---|---|---|---|
 | 1 | Anyone can drain the paymaster | `contracts/TournamentPaymaster.sol:94` | High |
 | 2 | Usernames accept any bytes | `contracts/PlayerRegistry.sol:50` | High |
 | 3 | Cooldown blocks new players from registering | `deploy/001_deploy_core.ts:31` | Medium |
-| 4 | Directors without ETH cannot cancel | `deploy/001_deploy_core.ts:75` | Medium |
 | 5 | `AMOUNT=0` withdraws the whole balance | `scripts/paymaster-admin.ts:77` | Medium |
 | 6 | Register/withdraw loops can fill the entry list | `contracts/TournamentManager.sol:250` | Medium |
 | 7 | A mistaken bust cannot be corrected | `contracts/TournamentManager.sol:324` | Medium |
 | 8 | Season end dates are not enforced | `contracts/TournamentManager.sol:176` | Low |
 | 9 | A credited eliminator can become a no-show | `contracts/TournamentManager.sol:291` | Low |
-| 10 | Two type errors in the tests | `test/` | Low |
 
 ## High
 
@@ -40,6 +39,9 @@ balance small and use `ACTION=pause` between events.
 after the name, and require the last byte to be zero. Names already claimed are unaffected, so
 clients should also decode names defensively.
 
+**Now:** the SQLite server enforces this, and `ContractLedger` checks and decodes names safely. Anyone
+calling the contract directly can still claim any bytes, so the contract fix is still needed.
+
 ## Medium
 
 ### 3. Cooldown blocks new players from registering
@@ -50,14 +52,6 @@ cooldown of 0, so their happy path does not show this.
 
 **Suggested fix:** track the cooldown per function, or allow a small burst. Setting a shorter
 `COOLDOWN` at deployment is a stopgap.
-
-### 4. Directors without ETH cannot cancel
-
-Directors may call `cancelTournament(uint32,string)`, but it is missing from the paymaster
-allowlist, so a sponsored call is declined with `CallNotAllowed`.
-
-**Suggested fix:** add it to `managerSelectors`. For a paymaster that is already deployed, the
-owner can call `setAllowed`.
 
 ### 5. `AMOUNT=0` withdraws the whole balance
 
@@ -73,7 +67,8 @@ one player paying their own gas can loop the two. The list may become too large 
 `allEntries()` to return, and at 65,535 entries nobody else can register (`FieldFull`).
 
 **Suggested fix:** reuse the player's withdrawn entry when they register again, or cap the
-number of registrations per player.
+number of registrations per player. Both backends behave the same, so change both. In SQLite mode
+the request limit slows this down but does not prevent it.
 
 ### 7. A mistaken bust cannot be corrected
 
@@ -82,7 +77,7 @@ result and publish an amendment. After `finish()`, cancelling is not possible ei
 
 **Decision needed:** this may be an acceptable trade-off for a public record. If not, one option
 is a way to undo the latest bust before `finish()`. That would also need changes to the order
-hash and to how clients replay `Eliminated` events.
+hash and to how clients replay `Eliminated` events, in both backends.
 
 ## Low
 
@@ -98,11 +93,6 @@ no-show. This contradicts the rule in `eliminate()` that an eliminator must have
 
 **Suggested fix:** record that an entry has been credited, and refuse to mark it as a no-show.
 
-### 10. Two type errors in the tests
-
-`npx tsc --noEmit` fails at `test/Paymaster.test.ts:76` and `test/Reconstruction.test.ts:198`.
-The tests still pass.
-
 ## Housekeeping
 
 - `.env` has a commented-out private key on line 2, which was printed in a Claude Code session
@@ -113,5 +103,8 @@ The tests still pass.
 These fixes are in the source only. Contracts already deployed keep the old behaviour.
 
 - A busted player could re-enter a freezeout while late registration was open.
+- Directors without ETH could not cancel (issue 4): new deployments sponsor `cancelTournament`. For
+  an existing paymaster, the owner can call `setAllowed`.
+- Two type errors in the tests (issue 10).
 - `closeLateReg()` could be called before the start, which let the closed field shrink and
   blocked no-show removal.
