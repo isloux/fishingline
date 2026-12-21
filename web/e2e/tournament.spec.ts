@@ -52,8 +52,10 @@ test("a whole tournament, on a bad connection", async ({ browser }, info) => {
 
   // The superuser opens a season and a tournament.
   await boss.goto("/admin");
+  await boss.getByRole("tab", { name: "Season" }).click();
   await boss.locator("form", { hasText: "From" }).getByRole("button", { name: "Create" }).click();
   await text(boss, "Season 1");
+  await boss.getByRole("tab", { name: "Tournaments" }).click();
   await boss.locator("form", { hasText: "Director" }).getByLabel("Director").selectOption("director");
   await boss.locator("form", { hasText: "Director" }).getByRole("button", { name: "Create" }).click();
   await expect(boss.getByRole("link", { name: "Upcoming tournament #0" })).toBeVisible();
@@ -133,13 +135,20 @@ test("a whole tournament, on a bad connection", async ({ browser }, info) => {
   await expect(ann.locator("tbody tr").first()).toContainText(/1\s*ann\s*80\s*1\s*1/);
   await shot(ann, "ranking");
 
+  await ann.goto("/");
+  await text(ann, "Latest tournaments");
+  await shot(ann, "home");
+  await ann.getByRole("link", { name: "ann" }).last().click();
   await button(ann, "Français").click();
+  await ann.getByRole("link", { name: "Classement" }).click();
   await expect(ann.getByRole("heading", { level: 1 })).toHaveText("Classement, saison 1");
   if (process.env.SHOTS) {
     const fresh = await (await browser.newContext({ baseURL })).newPage();
     let bytes = 0;
     fresh.on("response", async (r) => (bytes += (await r.body().catch(() => Buffer.alloc(0))).length));
     await fresh.goto("/", { waitUntil: "networkidle" });
+    await fresh.waitForTimeout(1500);
+    await shot(fresh, "landing");
     console.log(info.project.name, "first visit downloads", Math.round(bytes / 1024), "KB uncompressed");
   }
 });

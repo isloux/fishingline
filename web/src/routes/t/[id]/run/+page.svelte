@@ -85,7 +85,7 @@
 {#if !x}
   <p>{t("notFound")}</p>
 {:else}
-  <p><a href="/t/{id}">← {app.title(x)}</a></p>
+  <p class="eyebrow"><a href="/t/{id}">{app.title(x)}</a></p>
   <h1>{t(`st${x.status}` as Key)}{x.status === TournamentStatus.Running ? ` · ${t("left", { n: playing.length })}` : ""}</h1>
 
   {#if app.me?.account !== x.director}
@@ -111,9 +111,9 @@
     </div>
 
     {#if playing.length > 1 && !pending.conflict}
-      <section class="card">
+      <section class="card bust">
         {#if out === null}
-          <h2 style="margin-top: 0">{t("whoOut")}</h2>
+          <h2 style="margin-top: 0"><span aria-hidden="true">☠</span> {t("whoOut")}</h2>
           <div class="picks">
             {#each playing as e (e.idx)}<button onclick={() => (out = e.idx)}>{name(e.idx)}</button>{/each}
           </div>
@@ -137,7 +137,7 @@
           <h2 style="margin-top: 0">{t("confirmOut", { name: name(out) })}</h2>
           <p>{t("confirmBy", { name: by === NO_ELIMINATOR ? t("nobody").toLowerCase() : name(by) })}</p>
           <div class="row">
-            <button class="main" onclick={confirmOut}>{t("confirm")}</button>
+            <button class="danger" onclick={confirmOut}>{t("confirm")}</button>
             <button onclick={() => (by = null)}>{t("back")}</button>
           </div>
         {/if}

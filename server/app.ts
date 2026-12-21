@@ -92,6 +92,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(rateLimit, {
     max: opts.limits?.requests ?? 600,
     timeWindow: "1 minute",
+    // The app's own files don't count: a whole club may open it at once behind one address.
+    allowList: (req) => req.url.startsWith("/_app/"),
     errorResponseBuilder: () => new LedgerError("RateLimited", "too many requests; try again shortly"),
   });
 

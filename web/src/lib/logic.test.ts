@@ -61,6 +61,12 @@ describe("club", () => {
     expect(rows[0]).toMatchObject({ wins: 2, knockouts: 4, best: 1 });
   });
 
+  it("shows who moved in the latest tournament", () => {
+    // b was 2nd then 3rd, c the reverse: equal at the end, so c gained a rank.
+    const { tournaments } = buildClub([season, ...game(0, 1, [2, 1]), ...game(1, 2, [1, 2])]);
+    expect(ranking(tournaments).map((r) => [r.player, r.trend])).toEqual([["a", 0], ["b", 0], ["c", 1]]);
+  });
+
   it("notices a corrected history", () => {
     const known = [season, ...game(0, 1, [2, 1])];
     expect(restarts(known, game(1, 2, [2, 1]))).toBe(false);

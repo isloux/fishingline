@@ -3,7 +3,8 @@
   import type { HttpLedger } from "$ledger/http/httpLedger";
   import { app } from "$lib/app.svelte";
   import Confirm from "$lib/Confirm.svelte";
-  import { t } from "$lib/i18n.svelte";
+  import { language, setLanguage, t } from "$lib/i18n.svelte";
+  import { isLight, toggleTheme } from "$lib/theme.svelte";
 
   let username = $state("");
   let password = $state("");
@@ -33,6 +34,7 @@
   }
 </script>
 
+<div class="account">
 <h1>{t("account")}</h1>
 {#if app.me?.userId}
   <p>{t("signedInAs", { name: app.player(app.me.userId) })}. <a href="/players/{app.me.userId}">{t("playerResults")}</a></p>
@@ -88,3 +90,20 @@
     <Confirm label={t("forgetKey")} hint={t("forgetHint")} danger onconfirm={() => app.act(() => app.forgetKey())} />
   </div>
 {/if}
+
+<div class="card">
+  <p class="eyebrow">{t("display")}</p>
+  <div class="row">
+    <button onclick={() => setLanguage(language() === "fr" ? "en" : "fr")} lang={language() === "fr" ? "en" : "fr"}>
+      {language() === "fr" ? "English" : "Français"}
+    </button>
+    <button onclick={toggleTheme}>{isLight() ? t("darkTheme") : t("lightTheme")}</button>
+  </div>
+</div>
+</div>
+
+<style>
+  .account { max-width: 28rem; margin: 0 auto; }
+  h1 { text-align: center; }
+  form.card { padding: 2rem 1.75rem; border-radius: 1rem; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+</style>

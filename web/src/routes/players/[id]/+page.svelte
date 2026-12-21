@@ -25,13 +25,14 @@
   <h1>{person.name}</h1>
   {#if !person.active}<p class="soft">{t("inactive")}</p>{/if}
   {#each seasons as { s, row } (s.id)}
-    <p>
-      <a href="/seasons/{s.id}">{t("season", { n: s.id + 1 })}</a>:
-      {t("rank").toLowerCase()} {row.rank}, {row.points} {t("points").toLowerCase()}
-    </p>
+    <a class="card stats" href="/seasons/{s.id}">
+      <span class="eyebrow">{t("season", { n: s.id + 1 })}</span>
+      <span><b class="gold">{row.rank}</b>{t("rank")}</span><span><b>{row.points}</b>{t("points")}</span>
+      <span><b>{row.wins}</b>{t("wins")}</span><span><b>{row.knockouts}</b>{t("knockouts")}</span>
+    </a>
   {/each}
   <h2>{t("playerResults")}</h2>
-  <div class="card scroll">
+  <div class="card flush scroll">
     {#if played.length}
       <table>
         <thead><tr><th>{t("tournaments")}</th><th class="num">{t("place")}</th><th class="num">{t("knockouts")}</th><th class="num">{t("points")}</th></tr></thead>
@@ -39,11 +40,19 @@
           {#each played as { x, r } (x.id)}
             <tr>
               <td><a href="/t/{x.id}">{app.title(x)}</a><div class="soft small">{app.when(x)}</div></td>
-              <td class="num">{r.place}</td><td class="num">{r.knockouts}</td><td class="num">{r.points?.total ?? ""}</td>
+              <td class="num">{r.place}</td><td class="num">{r.knockouts}</td><td class="num total">{r.points?.total ?? ""}</td>
             </tr>
           {/each}
         </tbody>
       </table>
-    {:else}<p class="soft">{t("none")}</p>{/if}
+    {:else}<p class="empty">{t("none")}</p>{/if}
   </div>
 {/if}
+
+<style>
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; text-decoration: none; }
+  .stats:hover { color: inherit; border-color: rgba(245, 166, 35, 0.4); }
+  .stats .eyebrow { grid-column: 1 / -1; margin: 0; }
+  .stats span:not(.eyebrow) { display: grid; font-size: 0.72rem; color: var(--soft); overflow-wrap: anywhere; }
+  b { font: 500 clamp(1.4rem, 5vw, 1.9rem) / 1.2 var(--display); color: var(--text); }
+</style>

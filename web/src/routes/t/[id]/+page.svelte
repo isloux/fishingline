@@ -1,22 +1,17 @@
 <script lang="ts">
-  import { EntryStatus, NO_ELIMINATOR, TournamentStatus } from "$ledger/types";
+  import { NO_ELIMINATOR, TournamentStatus } from "$ledger/types";
   import { verifyTournament, type Verification } from "$ledger/verify";
   import { page } from "$app/state";
   import { app } from "$lib/app.svelte";
+  import Actions from "$lib/Actions.svelte";
   import { isDecided, results } from "$lib/club";
-  import { t, type Key } from "$lib/i18n.svelte";
+  import { t } from "$lib/i18n.svelte";
+  import { coefficient } from "$lib/points";
+  import Poster from "$lib/Poster.svelte";
 
   const id = $derived(Number(page.params.id));
   const x = $derived(app.club.tournaments[id]);
   const rows = $derived(x ? results(x) : []);
-  const playing = $derived(rows.filter((r) => !r.place).length);
-  const mine = $derived(x?.entries.find((e) => e.player === app.me?.userId));
-  const myPlace = $derived(rows.find((r) => r.entry === mine)?.place ?? 0);
-  const isIn = $derived(mine?.status === EntryStatus.Registered);
-  const canRegister = $derived(
-    x && x.status <= TournamentStatus.Running && x.lateRegOpen &&
-      (!mine || mine.status === EntryStatus.Withdrawn || mine.status === EntryStatus.NoShow)
-  );
   const name = (idx: number) => app.player(x.entries[idx].player);
 
   let checking = $state(false);
@@ -31,49 +26,48 @@
 {#if !x}
   <p>{t("notFound")}</p>
 {:else}
-  <h1>{app.title(x)}</h1>
-  <p class="soft">
-    {app.when(x)} · <a href="/seasons/{x.seasonId}">{t("season", { n: x.seasonId + 1 })}</a> ·
-    {t("director")}: {app.account(x.director)}
-  </p>
-  <p><strong>{t(`st${x.status}` as Key)}</strong>{x.cancelReason ? `: ${x.cancelReason}` : ""}
-    {#if x.status === TournamentStatus.Running}· {t("left", { n: playing })}{/if}</p>
+  <Poster {x} level={1}>
+    <p class="soft small">
+      <a href="/seasons/{x.seasonId}">{t("season", { n: x.seasonId + 1 })}</a> · {t("director")}: {app.account(x.director)}
+    </p>
+    {#if x.cancelReason}<p>{x.cancelReason}</p>{/if}
+    <Actions {x} />
+  </Poster>
+  {#if isDecided(x) && rows.length}
+    <section class="winner">
+      <span aria-hidden="true">🏆</span>
+      <h2>{t("won", { name: app.player(rows[0].entry.player) })}</h2>
+    </section>
+  {/if}
 
-  <div class="row">
-    {#if canRegister}
-      {#if !app.me}<a class="button main" href="/account">{t("signInToRegister")}</a>
-      {:else if !app.me.userId}<a class="button main" href="/account">{t("claimFirst")}</a>
-      {:else}<button class="main" disabled={app.busy} onclick={() => app.act(() => app.ledger!.register(id))}>{t("register")}</button>{/if}
-    {:else if isIn && x.status <= TournamentStatus.Running}
-      <span>{t("youAreIn")}</span>
-      {#if x.status === TournamentStatus.Registering}
-        <button disabled={app.busy} onclick={() => app.act(() => app.ledger!.withdraw(id))}>{t("withdraw")}</button>
-      {/if}
-    {:else if myPlace}<span>{t("youAreOut", { n: myPlace })}</span>{/if}
-    {#if app.me?.account === x.director && x.status <= TournamentStatus.Running}
-      <a class="button" href="/t/{id}/run">{t("run")}</a>
-    {/if}
-  </div>
-
-  <div class="card scroll">
+  <h2>{isDecided(x) ? t("finalRanking") : t("people")}</h2>
+  <div class="card flush scroll">
     {#if rows.length}
       <table>
         <thead>
           <tr>
-            <th class="num">{t("place")}</th><th>{t("player")}</th><th>{t("by")}</th>
-            <th class="num">{t("knockouts")}</th>{#if isDecided(x)}<th class="num">{t("points")}</th>{/if}
+            <th class="num">{t("place")}</th><th>{t("player")}</th><th class="wide">{t("by")}</th>
+            <th class="num">{t("knockouts")}</th>
+            {#if isDecided(x)}
+              <th class="num wide">{t("base")}</th><th class="num wide">{t("coef")}</th><th class="num wide">{t("ft")}</th>
+              <th class="num wide">{t("itm")}</th><th class="num wide">{t("koPoints")}</th><th class="num">{t("points")}</th>
+            {/if}
           </tr>
         </thead>
         <tbody>
           {#each rows as r (r.entry.idx)}
-            <tr>
-              <td class="num">{r.place || "–"}</td>
-              <td><a href="/players/{r.entry.player}">{app.player(r.entry.player)}</a></td>
-              <td>{r.entry.by === NO_ELIMINATOR ? "" : name(r.entry.by)}</td>
+            <tr class={{ me: r.entry.player === app.me?.userId }}>
+              <td class="num">{#if r.points && r.place <= 3}<span role="img" aria-label={String(r.place)}>{["🥇", "🥈", "🥉"][r.place - 1]}</span>{:else}{r.place || "–"}{/if}</td>
+              <td><a href="/players/{r.entry.player}">{app.player(r.entry.player)}</a><span class="narrow soft small">{r.entry.by === NO_ELIMINATOR ? "" : t("confirmBy", { name: name(r.entry.by) })}</span></td>
+              <td class="wide">{r.entry.by === NO_ELIMINATOR ? "" : name(r.entry.by)}</td>
               <td class="num">{r.knockouts}</td>
               {#if r.points}
-                <td class="num">
-                  <details>
+                <td class="num wide soft">{rows.length - r.place + 1}</td><td class="num wide soft">{coefficient(r.place)}</td>
+                <td class="num wide soft">{r.points.finalTable}</td><td class="num wide soft">{r.points.itm}</td>
+                <td class="num wide soft">{r.points.knockouts}</td>
+                <td class="num total">
+                  <span class="wide">{r.points.total}</span>
+                  <details class="narrow">
                     <summary>{r.points.total}</summary>
                     <span class="soft small">{t("detail", { place: r.points.place, itm: r.points.itm, ft: r.points.finalTable, ko: r.points.knockouts })}</span>
                   </details>
@@ -83,8 +77,9 @@
           {/each}
         </tbody>
       </table>
-    {:else}<p class="soft">{t("none")}</p>{/if}
+    {:else}<p class="empty">{t("none")}</p>{/if}
   </div>
+  {#if isDecided(x)}<p class="soft small wide">{t("legend")}</p>{/if}
   {#if x.status === TournamentStatus.Finished}<p class="soft small">{t("provisional")}</p>{/if}
 
   <button disabled={app.busy} onclick={verify}>{checking ? t("verifying") : t("verify")}</button>
@@ -95,3 +90,12 @@
     </div>
   {/if}
 {/if}
+
+<style>
+  .winner {
+    display: flex; align-items: center; justify-content: center; gap: 0.75rem; margin: 1rem 0; padding: 1.25rem; text-align: center;
+    border: 1px solid rgba(245, 166, 35, 0.3); border-radius: 1.25rem; font-size: 1.75rem;
+    background: linear-gradient(180deg, rgba(245, 166, 35, 0.12), var(--card)); box-shadow: 0 0 40px -12px rgba(245, 166, 35, 0.25);
+  }
+  .winner h2 { margin: 0; font: 600 clamp(1.3rem, 4vw, 1.8rem) var(--display); }
+</style>

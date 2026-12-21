@@ -7,6 +7,9 @@
 
   const day = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   const seconds = (d: string, time: string) => Math.floor(new Date(`${d}T${time}`).getTime() / 1000);
+  type Tab = "tournaments" | "seasonTab" | "people";
+  const tabs: Tab[] = ["tournaments", "seasonTab", "people"];
+  let tab = $state<Tab>("tournaments");
   let from = $state(day(new Date()));
   let to = $state(day(new Date(Date.now() + 180 * 86_400_000)));
   let season = $state<number | "">("");
@@ -44,6 +47,13 @@
 {#if !app.me?.isSuperuser}
   <p>{t("onlySuperuser")}</p>
 {:else}
+  <div class="tabs" role="tablist">
+    {#each tabs as k}
+      <button role="tab" aria-selected={tab === k} onclick={() => { tab = k; editing = null; }}>{t(k)}</button>
+    {/each}
+  </div>
+
+  {#if tab === "tournaments"}
   {#if toLock.length}
     <h2>{t("toValidate")}</h2>
     {#each toLock as x (x.id)}
@@ -81,6 +91,7 @@
     </div>
   {/each}
 
+  {:else if tab === "seasonTab"}
   <h2>{t("newSeason")}</h2>
   <form class="card" onsubmit={(e) => { e.preventDefault(); void app.act(() => app.ledger!.createSeason(seconds(from, "00:00:00"), seconds(to, "23:59:59"))); }}>
     <label>{t("from")}<input type="date" bind:value={from} required /></label>
@@ -94,7 +105,7 @@
     </div>
   {/each}
 
-  <h2>{t("people")}</h2>
+  {:else}
   <ul class="card list">
     {#each people as p (p.id)}
       <li>
@@ -113,4 +124,11 @@
       </li>
     {/each}
   </ul>
+  {/if}
 {/if}
+
+<style>
+  .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0.6rem 0.6rem 0 0; background: none; color: var(--soft); margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { background: rgba(245, 166, 35, 0.1); border-bottom-color: var(--accent); color: var(--accent-text); }
+</style>

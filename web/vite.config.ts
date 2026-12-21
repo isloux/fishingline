@@ -38,6 +38,7 @@ export default defineConfig({
           "script-src": ["self"],
           "style-src": ["self", "unsafe-inline"],
           "img-src": ["self", "data:"],
+          "font-src": ["self", "data:"],
           // zkSync mode talks to a node elsewhere.
           "connect-src": ["self", "https:", "http://127.0.0.1:*", "http://localhost:*"],
           "object-src": ["none"],

@@ -204,6 +204,21 @@ describe("SQLite server", () => {
     });
   });
 
+  it("does not count the app's own files as requests", async () => {
+    const site = join(dir, "limited-site");
+    mkdirSync(join(site, "_app"), { recursive: true });
+    writeFileSync(join(site, "index.html"), "app");
+    writeFileSync(join(site, "_app", "x.js"), "1");
+    const s = await startServer({ staticDir: site, limits: { requests: 2 } });
+    try {
+      for (let i = 0; i < 5; i++) expect((await fetch(`${s.base}/_app/x.js`)).status).to.equal(200);
+      const api = async () => (await fetch(`${s.base}/api/ledger/me`)).status;
+      expect([await api(), await api(), await api()].at(-1)).to.equal(429);
+    } finally {
+      await s.close();
+    }
+  });
+
   describe("storage", () => {
     it("gives simultaneous registrations distinct entries", async () => {
       const boss = server.visitor().ledger;

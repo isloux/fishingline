@@ -1,5 +1,10 @@
 const en = {
-  app: "Poker ledger",
+  app: "GLPC", clubName: "Grands Lacs Poker Club", home: "Home", live: "Live",
+  next: "Next tournament", current: "Tournament under way", noNext: "No tournament planned", latest: "Latest tournaments",
+  seeAll: "Full ranking", inPlay: "still playing", upcoming: "Coming up", trend: "Trend",
+  lightTheme: "Light theme", darkTheme: "Dark theme", display: "Display", finalRanking: "Final ranking", welcome: "The club's official results",
+  base: "Base", coef: "Coef.", ft: "FT", itm: "ITM", koPoints: "KO pts", seasonTab: "Season", won: "{name} wins",
+  legend: "FT: final table, last 9 (+5). ITM: top 4 (+5). Each knockout: +5.",
   tournaments: "Tournaments", ranking: "Ranking", admin: "Admin", account: "Account", signIn: "Sign in",
   loading: "Loading…", offline: "Offline. Trying again…", retry: "Try again", close: "Close",
   noConfig: "The app could not reach its server.",
@@ -75,7 +80,12 @@ const en = {
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
-  app: "Registre poker",
+  app: "GLPC", clubName: "Grands Lacs Poker Club", home: "Accueil", live: "Live",
+  next: "Prochain tournoi", current: "Tournoi en cours", noNext: "Aucun tournoi prévu", latest: "Derniers tournois",
+  seeAll: "Classement complet", inPlay: "encore en jeu", upcoming: "À venir", trend: "Évolution",
+  lightTheme: "Thème clair", darkTheme: "Thème sombre", display: "Affichage", finalRanking: "Classement final", welcome: "Les résultats officiels du club",
+  base: "Base", coef: "Coef.", ft: "TF", itm: "ITM", koPoints: "Pts élim.", seasonTab: "Saison", won: "{name} gagne",
+  legend: "TF : table finale, les 9 derniers (+5). ITM : top 4 (+5). Chaque élimination : +5.",
   tournaments: "Tournois", ranking: "Classement", admin: "Admin", account: "Compte", signIn: "Se connecter",
   loading: "Chargement…", offline: "Hors ligne. Nouvel essai…", retry: "Réessayer", close: "Fermer",
   noConfig: "L'application n'a pas pu joindre son serveur.",
@@ -161,5 +171,16 @@ export function t(key: Key, values: Record<string, string | number> = {}): strin
 }
 export const errorText = (code: string) => (code in en ? t(code as Key) : t("eUnknown", { code }));
 
-export const date = (at: number) =>
-  new Date(at * 1000).toLocaleDateString(state.lang === "fr" ? "fr-FR" : "en-GB", { dateStyle: "long" });
+const locale = () => (state.lang === "fr" ? "fr-FR" : "en-GB");
+export const date = (at: number) => new Date(at * 1000).toLocaleDateString(locale(), { dateStyle: "long" });
+export function dateParts(at: number) {
+  const d = new Date(at * 1000);
+  const part = (o: Intl.DateTimeFormatOptions) => d.toLocaleDateString(locale(), o).replace(".", "");
+  return {
+    weekday: part({ weekday: "long" }),
+    day: d.getDate(),
+    month: part({ month: "short" }),
+    year: d.getFullYear(),
+    time: d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" }),
+  };
+}

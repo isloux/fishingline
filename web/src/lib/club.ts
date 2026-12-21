@@ -178,15 +178,22 @@ export interface Ranked {
   wins: number;
   knockouts: number;
   best: number;
+  /** Ranks gained (or lost, below 0) in the latest locked tournament. */
+  trend: number;
 }
 
 /** Only locked results count. Equal points share a rank. */
 export function ranking(tournaments: Tournament[]): Ranked[] {
+  const locked = tournaments
+    .filter((x) => x.status === TournamentStatus.Locked)
+    .sort((a, b) => a.startedAt! - b.startedAt! || a.id - b.id);
   const all = new Map<string, Ranked>();
-  for (const t of tournaments.filter((x) => x.status === TournamentStatus.Locked)) {
+  const before = new Map<string, number>();
+  for (const t of locked) {
+    if (t === locked.at(-1)) for (const [player, row] of all) before.set(player, row.points);
     for (const r of results(t)) {
       const player = r.entry.player;
-      const row = all.get(player) ?? { rank: 0, player, points: 0, played: 0, wins: 0, knockouts: 0, best: Infinity };
+      const row = all.get(player) ?? { rank: 0, player, points: 0, played: 0, wins: 0, knockouts: 0, best: Infinity, trend: 0 };
       row.points += r.points!.total;
       row.played += 1;
       row.wins += r.place === 1 ? 1 : 0;
@@ -197,5 +204,9 @@ export function ranking(tournaments: Tournament[]): Ranked[] {
   }
   const rows = [...all.values()].sort((a, b) => b.points - a.points);
   rows.forEach((r, i) => (r.rank = i > 0 && rows[i - 1].points === r.points ? rows[i - 1].rank : i + 1));
+  if (locked.length > 1) {
+    const old = (r: Ranked) => before.get(r.player) ?? 0;
+    for (const r of rows) r.trend = 1 + rows.filter((x) => old(x) > old(r)).length - r.rank;
+  }
   return rows;
 }
