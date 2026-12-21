@@ -1,0 +1,37 @@
+{
+  "name": "poker-tournament-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "On-chain notary for live Texas Hold'em freezeout tournaments on zkSync Era",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:aa": "hardhat test test/Sponsored.anvil.test.ts --network anvilZkSync",
+    "clean": "hardhat clean",
+    "deploy:sepolia": "hardhat deploy-zksync --script 001_deploy_core.ts --network zkSyncSepolia",
+    "deploy:local": "hardhat deploy-zksync --script 001_deploy_core.ts --network anvilZkSync",
+    "paymaster": "hardhat run scripts/paymaster-admin.ts",
+    "gas": "hardhat run scripts/gas.ts"
+  },
+  "devDependencies": {
+    "@matterlabs/hardhat-zksync": "^1.5.0",
+    "@matterlabs/zksync-contracts": "^29.0.0",
+    "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
+    "@nomicfoundation/hardhat-toolbox": "^5.0.0",
+    "@openzeppelin/contracts": "^5.1.0",
+    "@types/chai": "^4.3.20",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^22.10.0",
+    "chai": "^4.5.0",
+    "ethers": "^6.13.4",
+    "hardhat": "^2.22.17",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.2",
+    "zksync-ethers": "^6.15.0"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.5"
+  }
+}

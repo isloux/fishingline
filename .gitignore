@@ -1,0 +1,22 @@
+node_modules/
+artifacts/
+artifacts-zk/
+cache/
+cache-zk/
+typechain-types/
+deployments-zk/
+.env
+# deployment records are committed; secrets are not
+!deployments/
+coverage/
+coverage.json
+
+# other env files, in case one is added later
+.env.*
+!.env.example
+
+# local tooling and notes, not project source
+.cache/
+*.log
+/foundryup-zksync
+/2026-10-02-*.txt

@@ -1,0 +1,11 @@
+{
+  "network": "anvilZkSync",
+  "chainId": 260,
+  "deployedAt": "2026-10-02T13:49:04.029Z",
+  "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "contracts": {
+    "PlayerRegistry": "0xb98e374C912ff8C02ac7363c57d5bfdb48f40d53",
+    "TournamentManager": "0x1B69c60F3ac12BC305C96D927573102f6617eb16",
+    "TournamentPaymaster": "0x46F2Dc79c3D6E9DDb3F263FF3B6331d4938f198b"
+  }
+}
