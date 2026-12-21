@@ -1,13 +1,18 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { LedgerError, NO_ELIMINATOR, TournamentStatus, ZERO_HASH } from "$ledger/types";
   import { submitOrder } from "$ledger/submit";
   import { page } from "$app/state";
   import { app } from "$lib/app.svelte";
   import { inField } from "$lib/club";
+  import ClockCard from "$lib/ClockCard.svelte";
   import Confirm from "$lib/Confirm.svelte";
   import { t, type Key } from "$lib/i18n.svelte";
   import { load, reconcile, save, type Pending } from "$lib/pending";
+  import { Room } from "$lib/room.svelte";
+  import RoomSounds from "$lib/RoomSounds.svelte";
+  import { moved, type Seat } from "$lib/seating";
+  import Tables from "$lib/Tables.svelte";
 
   const id = Number(page.params.id);
   const store = `pending:${app.id}:${id}`;
@@ -28,6 +33,32 @@
   const playing = $derived(field.filter((e) => !outIds.has(e.idx)));
   const last = $derived(order.at(-1));
   const credited = $derived(new Set(order.map((o) => o.by)));
+
+  const room = new Room(id);
+  const directing = $derived(!!x && app.me?.account === x.director && x.status <= TournamentStatus.Running);
+  $effect(() => {
+    if (directing) untrack(() => room.save());
+  });
+  onMount(() => room.start());
+  $effect(() => {
+    const present = playing.map((e) => e.idx);
+    if (directing && x.status === TournamentStatus.Running) untrack(() => room.seat(present));
+  });
+  const seats = $derived(room.seats);
+  // Players sent to another table, until the director has told them.
+  let toMove = $state.raw<Seat[]>([]);
+  let before: Seat[] | null = null;
+  $effect(() => {
+    const now = seats;
+    const was = before;
+    before = now;
+    if (!was) return;
+    untrack(() => {
+      const all = new Map([...toMove, ...moved(was, now)].map((m) => [m.entryIdx, m]));
+      // Someone may have gone out, or been moved again, before the message was dismissed.
+      toMove = now.filter((s) => all.has(s.entryIdx));
+    });
+  });
 
   let sending = $state(false);
   let out = $state<number | null>(null);
@@ -93,8 +124,18 @@
   {:else if x.status === TournamentStatus.Registering}
     <p>{field.length === 1 ? t("player1") : t("players", { n: field.length })}: {field.map((e) => name(e.idx)).join(", ")}</p>
     {#if field.length < 2}<p class="soft">{t("needTwo")}</p>{/if}
+    <section class="card">
+      <h2>{t("setup")}</h2>
+      <p>
+        {t("setupLevels", { n: room.clock.levels.length, blinds: `${room.clock.levels[0].small} / ${room.clock.levels[0].big}`, breaks: room.clock.levels.filter((l) => l.rest).length })}<br />
+        {t("setupTables", { n: room.perTable, final: room.final })}
+      </p>
+      <a class="button" href="/t/{id}/setup">{t("change")}</a>
+    </section>
     <Confirm label={t("start")} hint={t("startHint")} disabled={field.length < 2} onconfirm={() => app.act(() => app.ledger!.startTournament(id))} />
   {:else if x.status === TournamentStatus.Running}
+    <RoomSounds {room} {seats} out={order.length} />
+    <ClockCard {room} {id} />
     <div role="status" aria-live="polite">
       {#if pending.conflict}
         <div class="notice">
@@ -109,6 +150,14 @@
         </div>
       {:else}<p class="soft">✓ {t("allRecorded")}</p>{/if}
     </div>
+
+    {#if toMove.length}
+      <div class="notice" role="alert">
+        <strong>🔀 {t("moves")}</strong>
+        <ul>{#each toMove as m (m.entryIdx)}<li>{t("moveTo", { name: name(m.entryIdx), table: m.table, seat: m.seat })}</li>{/each}</ul>
+        <button onclick={() => (toMove = [])}>{t("movesDone")}</button>
+      </div>
+    {/if}
 
     {#if playing.length > 1 && !pending.conflict}
       <section class="card bust">
@@ -142,6 +191,11 @@
           </div>
         {/if}
       </section>
+    {/if}
+
+    {#if playing.length > 1}
+      <h2>{t("tables")}</h2>
+      <Tables {seats} {name} />
     {/if}
 
     {#if x.lateRegOpen}

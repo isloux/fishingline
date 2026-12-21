@@ -175,6 +175,12 @@ the director opens the tournament and chooses "Run this tournament". Elimination
 director's phone until they are recorded, so a lost connection does no harm. Direct a tournament
 from one device at a time.
 
+Before the start, "Clock and tables" sets the blind levels, the breaks, the players per table and the
+size of the final table. They are fixed once the tournament starts. The clock, the seating plan and the sounds then appear on the same page. All of this is
+**kept only in the director's browser**, never in the ledger, so start and finish on the same device.
+"Big screen" opens the clock for a projector: use a second window of that same browser, and click it
+once to allow sound. Only the window used last makes sound.
+
 | Step | Who | Call |
 |---|---|---|
 | 1. Claim a username | each player | zkSync: `claimUsername`. SQLite: `signUp` |

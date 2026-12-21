@@ -32,16 +32,20 @@
     const add = (href: string, label: string, icon: IconName, active = path.startsWith(href)) => out.push({ href, label, icon, active });
     add("/", t("home"), "home", path === "/");
     if (season) add(`/seasons/${season.id}`, t("ranking"), "trophy", path.startsWith("/seasons"));
+    add("/stats", t("stats"), "chart");
     if (directing) add(`/t/${directing.id}/run`, t("live"), "live", path.endsWith("/run"));
     if (app.me?.isSuperuser) add("/admin", t("admin"), "admin");
     return out;
   });
   const me = $derived(app.me?.userId ? app.player(app.me.userId) : t("signIn"));
+  // The big screen shows nothing but the clock.
+  const bare = $derived(page.url.pathname.endsWith("/screen"));
   const atAccount = $derived(page.url.pathname === "/account");
 </script>
 
 <svelte:head><title>{t("app")}</title></svelte:head>
 
+{#if !bare}
 <nav class="top" aria-label={t("app")}>
   <a class="brand" href="/" aria-label={t("clubName")}><img src="/logo.jpg" alt="" width="56" height="56" /></a>
   {#each items as i (i.icon)}
@@ -55,6 +59,7 @@
 </nav>
 
 {#if app.me}<img class="watermark" src="/logo.jpg" alt="" />{/if}
+{/if}
 
 <main class={{ home: page.url.pathname === "/" }}>
   {#if !app.online && app.ready}<p class="notice" role="status">{t("offline")}</p>{/if}
@@ -74,12 +79,14 @@
   {/if}
 </main>
 
+{#if !bare}
 <nav class="bottom" aria-label={t("app")}>
   {#each items as i (i.icon)}
     <a href={i.href} aria-current={i.active ? "page" : undefined}><Icon name={i.icon} /><span>{i.label}</span></a>
   {/each}
   <a href="/account" aria-current={atAccount ? "page" : undefined}><Icon name="user" /><span>{me}</span></a>
 </nav>
+{/if}
 
 <style>
   main { position: relative; z-index: 1; max-width: 56rem; margin: 0 auto; padding: 1.5rem 1rem calc(6rem + env(safe-area-inset-bottom, 0px)); }

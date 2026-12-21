@@ -148,7 +148,7 @@ td a { text-decoration: none; font-weight: 500; }
 .chip { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0.4rem 0.9rem; border-radius: 0.75rem; font-weight: 600; }
 
 /* Choosing players */
-.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.6rem; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: 0.6rem; }
 .picks button { min-height: 3.25rem; overflow-wrap: anywhere; background: var(--secondary); }
 .picks button[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #1a1200; }
 .bust { border-color: rgba(192, 57, 43, 0.5); background: linear-gradient(180deg, rgba(192, 57, 43, 0.14), var(--card) 60%); }

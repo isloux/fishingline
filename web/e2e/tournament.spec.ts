@@ -76,20 +76,58 @@ test("a whole tournament, on a bad connection", async ({ browser }, info) => {
 
   // The director runs it.
   await dir.goto("/t/0/run");
+  await dir.getByRole("link", { name: "Change" }).click();
+  await dir.getByLabel("Players at the final table").selectOption("3");
+  await dir.getByLabel("Minutes 1", { exact: true }).fill("30");
+  await dir.getByLabel("Break after 1", { exact: true }).fill("5");
+  await text(dir, "With 4 players: 2 table(s) to start.");
+  await shot(dir, "setup");
+  await button(dir, "Save").click();
+  await text(dir, "Saved on this device.");
+  await dir.getByRole("link", { name: "Back" }).click();
+  await text(dir, "9 players per table, final table of 3");
   await confirm(dir, "Start the tournament");
   await text(dir, "4 still playing");
+  await expect(dir.getByRole("region", { name: "Table 2" }).locator("li")).toHaveCount(2);
   await dir.locator(".picks").last().getByRole("button", { name: "dan" }).click();
   await confirm(dir, "Remove 1");
   await text(dir, "3 still playing");
   await shot(dir, "run");
+
+  // The clock and the seats live on the director's device only.
+  await button(dir, "▶ Start the clock").click();
+  await expect(dir.getByRole("timer")).toHaveText(/29:5\d/);
+  await expect(dir.getByRole("region", { name: /^Table \d/ }).locator("li")).toHaveCount(3);
+  const seats = () => dir.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith("room:")).map(([, v]) => JSON.parse(v).seats)));
+  const drawn = await seats();
+  const screen = await dir.context().newPage();
+  await screen.goto("/t/0/screen");
+  await expect(screen.getByRole("timer")).toHaveText(/29:\d\d/);
+  await button(screen, "Click for sound and full screen").click();
+  await expect(button(screen, "Click for sound and full screen")).toHaveCount(0);
+  await shot(screen, "screen");
+  await button(dir, "⏸ Pause").click();
+  await expect(screen.getByText("Pause", { exact: true })).toBeVisible();
+  await bob.goto("/t/0/screen");
+  await text(bob, "Open this page on the director's device");
+  await bob.goto("/t/0/setup");
+  await text(bob, "Only this tournament's");
+  // Once started, the levels and tables are fixed.
+  const again = await dir.context().newPage();
+  await again.goto("/t/0/setup");
+  await text(again, "can no longer be changed");
+  await expect(again.getByLabel("Players at the final table")).toHaveCount(0);
+  await again.close();
   await confirm(dir, "Close late registration");
   await expect(button(dir, "Close late registration")).toHaveCount(0);
 
   // A mistake, undone.
   await bust(dir, "ann", "bob");
+  await text(screen, "Out by bob");
   await text(dir, "Everything is recorded.");
   await confirm(dir, "Undo the last elimination");
   await text(dir, "3 still playing");
+  await expect.poll(seats).toBe(drawn);
   // It stays undone: the app must not send it again.
   await dir.waitForTimeout(6000);
   await text(dir, "3 still playing");
@@ -135,6 +173,8 @@ test("a whole tournament, on a bad connection", async ({ browser }, info) => {
   await expect(ann.locator("tbody tr").first()).toContainText(/1\s*ann\s*80\s*1\s*1/);
   await shot(ann, "ranking");
 
+  await ann.goto("/stats");
+  await text(ann, "To be released later.");
   await ann.goto("/");
   await text(ann, "Latest tournaments");
   await shot(ann, "home");

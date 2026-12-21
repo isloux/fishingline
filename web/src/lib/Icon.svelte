@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export type IconName = "home" | "trophy" | "live" | "admin" | "user" | "sun" | "moon" | "arrow";
+  export type IconName = "home" | "trophy" | "chart" | "live" | "admin" | "user" | "sun" | "moon" | "arrow";
 </script>
 
 <script lang="ts">
@@ -11,6 +11,8 @@
     <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
   {:else if name === "trophy"}
     <path stroke-linecap="round" stroke-linejoin="round" d="M16 4h2a2 2 0 012 2v1a4 4 0 01-4 4M8 4H6a2 2 0 00-2 2v1a4 4 0 004 4m0 0h4m-4 0v5a2 2 0 002 2h0a2 2 0 002-2v-5m0 0h4M8 4h8v3a4 4 0 01-8 0V4z" />
+  {:else if name === "chart"}
+    <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
   {:else if name === "live"}
     <circle cx="12" cy="12" r="9" /> <path stroke-linecap="round" stroke-linejoin="round" d="M10 9l5 3-5 3V9z" />
   {:else if name === "admin"}
