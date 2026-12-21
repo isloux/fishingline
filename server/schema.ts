@@ -1,3 +1,9 @@
+/** Also restored by swap.ts, which has to lift them. */
+export const EVENT_TRIGGERS = `
+  CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+`;
+
 /**
  * Columns mirror the Solidity structs. Finishing places are not stored here either: they
  * are derived from elim_pos and confirmed_count.
@@ -69,8 +75,7 @@ export const MIGRATIONS = [
 
   -- History is append-only, as it is on chain. This stops mistakes, not a determined
   -- operator, who can drop the triggers.
-  CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
-  CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+  ${EVENT_TRIGGERS}
   `,
   // A returning player takes their old entry back, whatever its status.
   `CREATE INDEX entries_by_player ON entries (tournament_id, player);`,

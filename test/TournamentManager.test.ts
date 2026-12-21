@@ -375,22 +375,5 @@ describe("TournamentManager", () => {
         manager.connect(director).markNoShow(0, [0])
       ).to.be.revertedWithCustomError(manager, "WrongStatus");
     });
-
-    it("amends without mutating the locked result", async () => {
-      await manager.connect(director).eliminate(0, [ko(2)]);
-      await manager.connect(director).eliminate(0, [ko(1)]);
-      await manager.connect(director).finish(0, ethers.ZeroHash);
-      await manager.lockResults(0);
-
-      const before = (await manager.tournaments(0)).resultsHash;
-      const corrected = ethers.keccak256(ethers.toUtf8Bytes("corrected"));
-
-      await expect(manager.amend(0, corrected, "seats 3 and 4 transposed"))
-        .to.emit(manager, "ResultsAmended")
-        .withArgs(0, corrected, "seats 3 and 4 transposed");
-
-      expect((await manager.tournaments(0)).resultsHash).to.equal(before);
-      expect(await manager.placeOf(0, 2)).to.equal(3);
-    });
   });
 });

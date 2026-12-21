@@ -107,7 +107,6 @@ describe("backend parity", () => {
         }
         await ok((w) => w.director.finish(t, ZERO_HASH), "finish");
         await ok((w) => w.superuser.lockResults(t), "lock");
-        await ok((w) => w.superuser.amend(t, ZERO_HASH, "correction"), "amend");
       }
       await compareEverything();
     });
@@ -174,7 +173,6 @@ describe("backend parity", () => {
         [40, "eliminate", ((l) => (w: World) => dir(w).eliminate(t, l))(list(bust))],
         [12, "finish", (w) => dir(w).finish(t, ZERO_HASH)],
         [10, "lockResults", (w) => boss(w).lockResults(t)],
-        [3, "amend", (w) => boss(w).amend(t, ZERO_HASH, "why")],
         [1, "cancelTournament", (w) => actor(w).cancelTournament(t, "why")],
         [2, "createSeason", ((end) => (w: World) => boss(w).createSeason(5, end))(r.pick([4, 5, 6, FAR, FAR]))],
         [12, "undoElimination", (w) => dir(w).undoElimination(t)],

@@ -53,7 +53,6 @@ const WRITES: Partial<Record<Method, number>> = {
   createTournament: 2,
   setDirector: 2,
   lockResults: 1,
-  amend: 3,
   setActive: 2,
 };
 

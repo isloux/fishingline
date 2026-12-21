@@ -12,7 +12,7 @@ export type Hex32 = string;
 
 export const NO_ELIMINATOR = 65535;
 export const ZERO_HASH: Hex32 = "0x" + "0".repeat(64);
-/** Longest reason (cancel, amend, recover) either backend accepts, in characters. */
+/** Longest reason (cancel, recover) either backend accepts, in characters. */
 export const MAX_REASON = 500;
 
 export enum TournamentStatus {
@@ -96,7 +96,6 @@ export const TOURNAMENT_EVENTS = [
   "TournamentCancelled",
   "ResultsFinalized",
   "ResultsLocked",
-  "ResultsAmended",
 ] as const;
 
 export const LEDGER_EVENTS = [
@@ -166,7 +165,6 @@ export interface Ledger {
   createTournament(seasonId: number, director: AccountId): Promise<number>;
   setDirector(t: number, director: AccountId): Promise<void>;
   lockResults(t: number): Promise<void>;
-  amend(t: number, newResultsHash: Hex32, reason: string): Promise<void>;
   setActive(userId: Hex32, active: boolean): Promise<void>;
 
   // views, open to anyone

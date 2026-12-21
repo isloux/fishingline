@@ -5,6 +5,7 @@ import { HardhatRuntimeEnvironment } from "hardhat/types";
 import { ethers } from "ethers";
 import { writeFileSync, mkdirSync } from "fs";
 import { join } from "path";
+import { NEWCOMER, OPERATOR, PLAYER, directorSelectors, playerSelectors } from "../scripts/lib/audiences";
 
 /**
  * Deploys the full system and opens the paymaster for exactly the calls players and
@@ -76,36 +77,24 @@ export default async function (hre: HardhatRuntimeEnvironment) {
   const rIface = registry.interface;
   const mIface = manager.interface;
 
-  // TournamentPaymaster.Audience
-  const [NEWCOMER, PLAYER, OPERATOR] = [1, 2, 3];
-
   const registrySelectors = [sel(rIface, "claimUsername(bytes32)")];
-  const playerSelectors = [sel(mIface, "register(uint32)"), sel(mIface, "withdraw(uint32)")];
-  // Sponsored for operators only: see setOperator.
-  const directorSelectors = [
-    sel(mIface, "startTournament(uint32)"),
-    sel(mIface, "closeLateReg(uint32)"),
-    sel(mIface, "markNoShow(uint32,uint16[])"),
-    sel(mIface, "eliminate(uint32,(uint16,uint16)[])"),
-    sel(mIface, "undoElimination(uint32,uint16,bytes32)"),
-    sel(mIface, "finish(uint32,bytes32)"),
-    sel(mIface, "cancelTournament(uint32,string)"),
-  ];
+  const players = playerSelectors(mIface);
+  const directors = directorSelectors(mIface);
 
   await (
     await paymaster.setAllowedBatch(registryAddr, registrySelectors, NEWCOMER)
   ).wait();
   await (
-    await paymaster.setAllowedBatch(managerAddr, playerSelectors, PLAYER)
+    await paymaster.setAllowedBatch(managerAddr, players, PLAYER)
   ).wait();
   await (
-    await paymaster.setAllowedBatch(managerAddr, directorSelectors, OPERATOR)
+    await paymaster.setAllowedBatch(managerAddr, directors, OPERATOR)
   ).wait();
   console.log(
-    `allowlist           ${registrySelectors.length + playerSelectors.length + directorSelectors.length} selectors`
+    `allowlist           ${registrySelectors.length + players.length + directors.length} selectors`
   );
 
-  // Superuser calls (lockResults, amend, createSeason, createTournament) are
+  // Superuser calls (lockResults, createSeason, createTournament) are
   // deliberately absent: the operator can afford its own gas, and sponsoring them
   // would widen the paymaster's exposure for no benefit.
 

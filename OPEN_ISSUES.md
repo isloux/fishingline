@@ -22,7 +22,10 @@ needs all three replaced; usernames claimed on an old registry do not carry over
 - **An abuser can still use up a day.** The daily budget bounds the money lost, not the
   disruption: whoever exhausts the budget, or the 100 newcomer claims, blocks sponsorship until
   midnight UTC. Deactivate abusive players, or `ACTION=pause`.
-- **A mistake found after `finish()`** cannot be undone. Lock and publish an amendment.
+- **A mistake found after `finish()`** cannot be undone in place. Correct the history and swap the
+  database, or redeploy the `TournamentManager`: see the README.
+- **The superuser can supersede a contract.** Results cannot change inside one, but clients follow
+  whichever address they are given. `replaces()` and the old contract show what was changed.
 - **SQLite mode** catches accidents, but whoever runs the server can rewrite its records.
 
 ## Fixed

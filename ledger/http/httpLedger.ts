@@ -59,7 +59,6 @@ export class HttpLedger implements T.Ledger {
     this.call<number>("createTournament", seasonId, director);
   setDirector = (t: number, director: T.AccountId) => this.call<void>("setDirector", t, director);
   lockResults = (t: number) => this.call<void>("lockResults", t);
-  amend = (t: number, hash: T.Hex32, reason: string) => this.call<void>("amend", t, hash, reason);
   setActive = (userId: T.Hex32, active: boolean) => this.call<void>("setActive", userId, active);
   playerOf = (userId: T.Hex32) => this.call<T.Player | null>("playerOf", userId);
   seasonCount = () => this.call<number>("seasonCount");

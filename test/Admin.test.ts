@@ -215,7 +215,6 @@ describe("administration", () => {
         () => m.createTournament(0, director.address),
         () => m.setDirector(0, stranger.address),
         () => m.lockResults(0),
-        () => m.amend(0, ethers.ZeroHash, "x"),
       ];
       for (const c of calls) {
         await expect(c()).to.be.revertedWithCustomError(manager, "OwnableUnauthorizedAccount");
@@ -255,7 +254,6 @@ describe("administration", () => {
         () => manager.connect(director).eliminate(99, [{ entryIdx: 0, by: NO_ELIMINATOR }]),
         () => manager.connect(director).finish(99, ethers.ZeroHash),
         () => manager.lockResults(99),
-        () => manager.amend(99, ethers.ZeroHash, "x"),
         () => manager.placeOf(99, 0),
       ];
       for (const c of calls) {
@@ -419,24 +417,6 @@ describe("administration", () => {
       await expect(
         manager.connect(director).finish(0, ethers.ZeroHash)
       ).to.be.revertedWithCustomError(manager, "WrongStatus");
-    });
-
-    it("refuses to amend a result that is not locked yet", async () => {
-      await expect(manager.amend(0, ethers.ZeroHash, "x")).to.be.revertedWithCustomError(
-        manager,
-        "WrongStatus"
-      );
-
-      await enrolAndRegister(2);
-      await manager.connect(director).startTournament(0);
-      await manager.connect(director).closeLateReg(0);
-      await manager.connect(director).eliminate(0, [{ entryIdx: 1, by: 0 }]);
-      await manager.connect(director).finish(0, ethers.ZeroHash);
-
-      await expect(manager.amend(0, ethers.ZeroHash, "x")).to.be.revertedWithCustomError(
-        manager,
-        "WrongStatus"
-      );
     });
   });
 

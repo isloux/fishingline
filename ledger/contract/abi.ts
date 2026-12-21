@@ -482,6 +482,11 @@ export const managerAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "BadPrevious",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "BadPreviousHash",
     "type": "error"
   },
@@ -512,6 +517,11 @@ export const managerAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "Importing",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "LateRegHasClosed",
     "type": "error"
   },
@@ -532,7 +542,17 @@ export const managerAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "NotEmpty",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "NotFinished",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotImporting",
     "type": "error"
   },
   {
@@ -610,6 +630,11 @@ export const managerAbi: any[] = [
   {
     "inputs": [],
     "name": "WrongStatus",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "WrongStep",
     "type": "error"
   },
   {
@@ -697,6 +722,32 @@ export const managerAbi: any[] = [
       }
     ],
     "name": "EliminationUndone",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "steps",
+        "type": "uint32"
+      }
+    ],
+    "name": "ImportSealed",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "previous",
+        "type": "address"
+      }
+    ],
+    "name": "ImportStarted",
     "type": "event"
   },
   {
@@ -810,25 +861,13 @@ export const managerAbi: any[] = [
     "anonymous": false,
     "inputs": [
       {
-        "indexed": true,
-        "internalType": "uint32",
-        "name": "tournamentId",
-        "type": "uint32"
-      },
-      {
         "indexed": false,
-        "internalType": "bytes32",
-        "name": "newResultsHash",
-        "type": "bytes32"
-      },
-      {
-        "indexed": false,
-        "internalType": "string",
-        "name": "reason",
-        "type": "string"
+        "internalType": "uint64",
+        "name": "at",
+        "type": "uint64"
       }
     ],
-    "name": "ResultsAmended",
+    "name": "Replayed",
     "type": "event"
   },
   {
@@ -1098,22 +1137,12 @@ export const managerAbi: any[] = [
   {
     "inputs": [
       {
-        "internalType": "uint32",
-        "name": "t",
-        "type": "uint32"
-      },
-      {
-        "internalType": "bytes32",
-        "name": "newResultsHash",
-        "type": "bytes32"
-      },
-      {
-        "internalType": "string",
-        "name": "reason",
-        "type": "string"
+        "internalType": "address",
+        "name": "previous",
+        "type": "address"
       }
     ],
-    "name": "amend",
+    "name": "beginImport",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -1198,7 +1227,7 @@ export const managerAbi: any[] = [
     "outputs": [
       {
         "internalType": "uint32",
-        "name": "seasonId",
+        "name": "",
         "type": "uint32"
       }
     ],
@@ -1222,7 +1251,7 @@ export const managerAbi: any[] = [
     "outputs": [
       {
         "internalType": "uint32",
-        "name": "t",
+        "name": "",
         "type": "uint32"
       }
     ],
@@ -1377,6 +1406,32 @@ export const managerAbi: any[] = [
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "importing",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "lastReplayedAt",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "uint32",
@@ -1469,7 +1524,7 @@ export const managerAbi: any[] = [
     "outputs": [
       {
         "internalType": "uint16",
-        "name": "entryIdx",
+        "name": "",
         "type": "uint16"
       }
     ],
@@ -1492,6 +1547,66 @@ export const managerAbi: any[] = [
   {
     "inputs": [],
     "name": "renounceOwnership",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "replaces",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint32",
+        "name": "from",
+        "type": "uint32"
+      },
+      {
+        "components": [
+          {
+            "internalType": "uint64",
+            "name": "at",
+            "type": "uint64"
+          },
+          {
+            "internalType": "enum TournamentManager.Action",
+            "name": "action",
+            "type": "uint8"
+          },
+          {
+            "internalType": "uint32",
+            "name": "id",
+            "type": "uint32"
+          },
+          {
+            "internalType": "bytes",
+            "name": "data",
+            "type": "bytes"
+          }
+        ],
+        "internalType": "struct TournamentManager.Step[]",
+        "name": "steps",
+        "type": "tuple[]"
+      }
+    ],
+    "name": "replay",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "sealImport",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -1572,6 +1687,19 @@ export const managerAbi: any[] = [
     "name": "startTournament",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "stepsReplayed",
+    "outputs": [
+      {
+        "internalType": "uint32",
+        "name": "",
+        "type": "uint32"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {

@@ -1,4 +1,6 @@
 import { foldOrder, resultsHash, userIdFor } from "../ledger/hash";
+import type { Step } from "../ledger/history";
+import { eliminationOrder } from "../ledger/order";
 import * as T from "../ledger/types";
 import { checkUsername } from "../ledger/username";
 import type { Db } from "./db";
@@ -52,12 +54,14 @@ export class SqliteLedger implements T.Ledger {
   constructor(
     private readonly db: Db,
     private readonly caller: T.Hex32 | null = null,
-    private readonly clock: () => number = now
+    private readonly clock: () => number = now,
+    /** Rebuilding a past history: who acted is not checked, everything else is. */
+    private readonly replaying = false
   ) {}
 
   /** The same ledger, acting for someone else. */
   as(caller: T.Hex32 | null): SqliteLedger {
-    return new SqliteLedger(this.db, caller, this.clock);
+    return new SqliteLedger(this.db, caller, this.clock, this.replaying);
   }
 
   // ------------------------------------------------------------- identity
@@ -221,7 +225,7 @@ export class SqliteLedger implements T.Ledger {
 
       const p = this.caller && this.player(this.caller);
       if (!p) throw new LedgerError("NotRegisteredPlayer");
-      if (!p.active) throw new LedgerError("PlayerInactive");
+      if (!p.active && !this.replaying) throw new LedgerError("PlayerInactive");
       // One entry per player: whoever withdrew or was a no-show takes theirs back.
       const old = this.db
         .prepare("SELECT * FROM entries WHERE tournament_id = ? AND player = ? ORDER BY entry_idx DESC LIMIT 1")
@@ -378,15 +382,43 @@ export class SqliteLedger implements T.Ledger {
     });
   }
 
-  async amend(t: number, newResultsHash: T.Hex32, reason: string) {
-    T.checkId(t);
-    const hash = T.checkHex32(newResultsHash, "results hash");
-    const why = T.checkReason(reason);
-    this.write(() => {
-      this.onlyOwner();
-      this.inStatus(this.get(t), TournamentStatus.Locked);
-      this.emit("ResultsAmended", { tournamentId: t, newResultsHash: hash, reason: why });
-    });
+  /** One step of an imported history. For swap.ts, on an instance made for replaying. */
+  async replay(s: Step): Promise<void> {
+    if (!this.replaying) throw new LedgerError("NotImporting");
+    switch (s.action) {
+      case "CreateSeason":
+        return void (await this.createSeason(s.startsAt, s.endsAt));
+      case "CloseSeason":
+        return this.closeSeason(s.seasonId);
+      case "CreateTournament":
+        return void (await this.createTournament(s.seasonId, s.director));
+      case "SetDirector":
+        return this.setDirector(s.tournamentId, s.director);
+      case "Start":
+        return this.startTournament(s.tournamentId);
+      case "CloseLateReg":
+        return this.closeLateReg(s.tournamentId);
+      case "Cancel":
+        return this.cancelTournament(s.tournamentId, s.reason);
+      case "Register":
+        return void (await this.as(s.player).register(s.tournamentId));
+      case "Withdraw":
+        return this.as(s.player).withdraw(s.tournamentId);
+      case "NoShow":
+        return this.markNoShow(s.tournamentId, [s.entryIdx]);
+      case "Eliminate":
+        return this.eliminate(s.tournamentId, [{ entryIdx: s.entryIdx, by: s.by }]);
+      case "Undo": {
+        // On chain the entry is part of the call; here it has to be compared.
+        const last = eliminationOrder(await this.allEntries(s.tournamentId)).pop();
+        if (last && last.entryIdx !== s.entryIdx) throw new LedgerError("NotLatestElimination");
+        return this.undoElimination(s.tournamentId);
+      }
+      case "Finish":
+        return this.finish(s.tournamentId, s.logRoot);
+      case "Lock":
+        return this.lockResults(s.tournamentId);
+    }
   }
 
   // ---------------------------------------------------------------- views
@@ -509,14 +541,14 @@ export class SqliteLedger implements T.Ledger {
   }
 
   private isOwner(): boolean {
-    return !!this.caller && this.player(this.caller)?.superuser === 1;
+    return this.replaying || (!!this.caller && this.player(this.caller)?.superuser === 1);
   }
   private onlyOwner() {
     if (!this.isOwner()) throw new LedgerError("OwnableUnauthorizedAccount");
   }
   private onlyDirector(t: number): TournamentRow {
     const tn = this.get(t);
-    if (tn.director !== this.caller) throw new LedgerError("NotDirector");
+    if (tn.director !== this.caller && !this.replaying) throw new LedgerError("NotDirector");
     return tn;
   }
   private checkDirector(v: unknown): T.Hex32 {

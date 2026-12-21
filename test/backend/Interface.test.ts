@@ -66,7 +66,6 @@ for (const [name, open] of [
       expect(await w.stranger.placeOf(0, 1)).to.equal(0); // undecided
       await w.director.finish(0, ROOT);
       await w.superuser.lockResults(0);
-      await w.superuser.amend(0, ROOT, "seats transposed");
 
       const tn = (await w.stranger.tournament(0))!;
       expect(tn).to.include({
@@ -93,7 +92,6 @@ for (const [name, open] of [
       expect(v.problems).to.deep.equal([]);
       expect(v.standings.map((s) => s.place)).to.deep.equal([2, 1, 3, 0]);
       for (const s of v.standings) expect(await w.stranger.placeOf(0, s.entryIdx)).to.equal(s.place);
-      expect(v.amendments.map((a) => a.reason)).to.deep.equal(["seats transposed"]);
     });
 
     it("refuses each role what belongs to another", async () => {

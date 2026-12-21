@@ -14,8 +14,6 @@ export interface Verification {
   /** Empty when ok. */
   problems: string[];
   standings: Standing[];
-  /** Corrections published after the lock. They do not alter the standings above. */
-  amendments: { at: number; resultsHash: Hex32; reason: string }[];
 }
 
 /**
@@ -40,8 +38,7 @@ export async function verifyTournament(ledger: Ledger, t: number): Promise<Verif
   const seen = new Map<number, { player: string; status: EntryStatus; pos: number; by: number }>();
   const order: Knockout[] = [];
   let lockedHash: string | undefined;
-  const amendments: Verification["amendments"] = [];
-  for (const { name, args, at } of events) {
+  for (const { name, args } of events) {
     const idx = Number(args.entryIdx);
     const entry = seen.get(idx);
     switch (name) {
@@ -82,9 +79,6 @@ export async function verifyTournament(ledger: Ledger, t: number): Promise<Verif
       case "ResultsLocked":
         lockedHash = String(args.resultsHash);
         break;
-      case "ResultsAmended":
-        amendments.push({ at, resultsHash: String(args.newResultsHash), reason: String(args.reason) });
-        break;
     }
   }
 
@@ -117,5 +111,5 @@ export async function verifyTournament(ledger: Ledger, t: number): Promise<Verif
     place: s.pos ? field - (s.pos - 1) : decided && s.status === EntryStatus.Registered ? 1 : 0,
     eliminatedBy: s.by,
   }));
-  return { ok: problems.length === 0, problems, standings, amendments };
+  return { ok: problems.length === 0, problems, standings };
 }

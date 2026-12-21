@@ -1,5 +1,5 @@
 import { DB_PATH } from "./env";
-import { chmodSync, existsSync } from "fs";
+import { existsSync } from "fs";
 import { createInterface } from "readline";
 import { Writable } from "stream";
 import { userIdFor } from "../ledger/hash";
@@ -7,13 +7,15 @@ import { checkUsername } from "../ledger/username";
 import { hashPassword } from "./auth";
 import { openDb } from "./db";
 import { SqliteLedger } from "./sqliteLedger";
+import { backup, swap } from "./swap";
 
 const USAGE = `Usage: npm run server:admin -- <command>
 
   superuser <name>                  make <name> a superuser, creating the account if needed
   revoke <name>                     take superuser rights away
   password <name> <reason>          set a new password and sign <name> out everywhere
-  backup <file>                     copy the database, safely while the server runs
+  backup <file> [--editable]        copy the database, safely while the server runs
+  swap <file> [--apply]             check an edited backup; --apply puts it in place, live
 
 Passwords are asked for, or read from standard input. The database is DB_PATH.`;
 
@@ -34,7 +36,7 @@ function askPassword(): Promise<string> {
 
 async function main() {
   const [command, arg, ...rest] = process.argv.slice(2);
-  if (!command || !arg || !["superuser", "revoke", "password", "backup"].includes(command)) {
+  if (!command || !arg || !["superuser", "revoke", "password", "backup", "swap"].includes(command)) {
     console.error(USAGE);
     process.exitCode = 1;
     return;
@@ -45,10 +47,22 @@ async function main() {
   const db = openDb(DB_PATH);
   try {
     if (command === "backup") {
-      if (existsSync(arg)) throw new Error(`${arg} already exists`);
-      await db.backup(arg);
-      chmodSync(arg, 0o600);
+      await backup(db, arg, rest.includes("--editable"));
       console.log(`backed up ${DB_PATH} to ${arg}`);
+      return;
+    }
+    if (command === "swap") {
+      const apply = rest.includes("--apply");
+      const discardNewer = rest.includes("--discard-newer");
+      if (apply) {
+        const saved = `${DB_PATH}.before-swap-${new Date().toISOString().replace(/[:.]/g, "-")}`;
+        await backup(db, saved);
+        console.log(`the current version is saved in ${saved}`);
+      }
+      const r = await swap(db, arg, { apply, discardNewer });
+      console.log(r.changes.length ? r.changes.join("\n") : "no change");
+      console.log(`${r.tournaments} tournament(s) rebuilt and verified from ${r.events} events`);
+      console.log(apply ? "swapped in; the server needs no restart" : "nothing changed yet: add --apply");
       return;
     }
 

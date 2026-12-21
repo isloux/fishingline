@@ -65,6 +65,7 @@ export class ContractLedger implements T.Ledger {
   private readonly registry: Contract;
   private readonly manager: Contract;
   private readonly blockTimes = new Map<number, Promise<number>>();
+  private imported?: Promise<{ seq: number; at: number; tx: string }[]>;
 
   constructor(private readonly opts: ContractLedgerOptions) {
     const runner = opts.signer ?? opts.provider;
@@ -166,15 +167,6 @@ export class ContractLedger implements T.Ledger {
   }
   async lockResults(t: number) {
     await this.write(this.manager, "lockResults", T.checkId(t));
-  }
-  async amend(t: number, newResultsHash: T.Hex32, reason: string) {
-    await this.write(
-      this.manager,
-      "amend",
-      T.checkId(t),
-      T.checkHex32(newResultsHash, "results hash"),
-      T.checkReason(reason)
-    );
   }
   async setActive(userId: T.Hex32, active: boolean) {
     await this.write(this.registry, "setActive", T.checkHex32(userId, "player id"), active === true);
@@ -287,9 +279,35 @@ export class ContractLedger implements T.Ledger {
       .map((log) => ({ log, seq: log.blockNumber * LOGS_PER_BLOCK + log.index }))
       .filter((l) => f.afterSeq === undefined || l.seq > f.afterSeq)
       .sort((x, y) => x.seq - y.seq);
+    const imported = onManager.length && logs.length ? await this.importTimes() : [];
     return Promise.all(
-      logs.map(async ({ log, seq }) => ({ seq, at: await this.blockTime(log.blockNumber), ...decode(log) }))
+      logs.map(async ({ log, seq }) => ({
+        seq,
+        at: originalTime(imported, log, seq) ?? (await this.blockTime(log.blockNumber)),
+        ...decode(log),
+      }))
     );
+  }
+
+  /**
+   * When the events of an imported history first happened: each Replayed event dates the
+   * ones after it. Imports end before a contract can be used, so asking once is enough.
+   */
+  private importTimes() {
+    this.imported ??= this.guard(async () => {
+      const topics = [managerIface.getEvent("Replayed")!.topicHash];
+      const to = await this.opts.provider.getBlockNumber();
+      const logs = await this.logs(this.opts.manager, topics, this.opts.fromBlock ?? 0, to);
+      return logs
+        .map((l) => ({
+          seq: l.blockNumber * LOGS_PER_BLOCK + l.index,
+          at: Number(managerIface.parseLog(l)!.args[0]), // by position: args.at is a method
+          tx: l.transactionHash,
+        }))
+        .sort((a, b) => a.seq - b.seq);
+    });
+    this.imported.catch(() => (this.imported = undefined));
+    return this.imported;
   }
 
   /** Nodes cap the size of one answer, so an oversized range is halved until it fits. */
@@ -385,6 +403,17 @@ export class ContractLedger implements T.Ledger {
   }
 }
 
+function originalTime(imported: { seq: number; at: number; tx: string }[], log: Log, seq: number) {
+  let [lo, hi] = [0, imported.length];
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (imported[mid].seq < seq) lo = mid + 1;
+    else hi = mid;
+  }
+  const mark = imported[lo - 1];
+  return mark?.tx === log.transactionHash ? mark.at : undefined;
+}
+
 function checkAddress(v: unknown): string {
   if (!isAddress(v)) throw new T.LedgerError("InvalidArgument", "invalid address");
   return getAddress(v);
@@ -401,7 +430,7 @@ function decode(log: Log): Pick<T.LedgerEvent, "name" | "args"> {
 }
 
 /** Finds the contract's error name in the many shapes nodes and libraries wrap it in. */
-function toLedgerError(e: any): T.LedgerError {
+export function toLedgerError(e: any): T.LedgerError {
   if (e instanceof T.LedgerError) return e;
   if (e?.revert?.name) return new T.LedgerError(e.revert.name, undefined, { cause: e });
 

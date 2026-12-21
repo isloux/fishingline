@@ -77,6 +77,31 @@ contract TournamentManager is Ownable2Step {
         uint16 by; // NO_ELIMINATOR when nobody is credited
     }
 
+    enum Action {
+        CreateSeason,
+        CloseSeason,
+        CreateTournament,
+        SetDirector,
+        Start,
+        CloseLateReg,
+        Cancel,
+        Register,
+        Withdraw,
+        NoShow,
+        Eliminate,
+        Undo,
+        Finish,
+        Lock
+    }
+
+    /// @notice One action of an imported history.
+    struct Step {
+        uint64 at; // when it first happened
+        Action action;
+        uint32 id; // the season for CloseSeason and CreateTournament, else the tournament
+        bytes data; // the action's other arguments, ABI-encoded
+    }
+
     /// @dev Sentinel for a bust with no knockout credited: a player blinded off while
     ///      absent, a split pot with no single winner, or a removal for a rule breach.
     ///      Reachable only as a sentinel, since register() caps indexes below this value.
@@ -86,6 +111,12 @@ contract TournamentManager is Ownable2Step {
 
     uint32 public seasonCount;
     uint32 public tournamentCount;
+    /// @dev These share the counters' slot, so checking `importing` costs almost nothing.
+    bool public importing;
+    uint32 public stepsReplayed;
+    uint64 public lastReplayedAt;
+    /// @notice The contract whose history was imported here; zero for a fresh start.
+    address public replaces;
 
     mapping(uint32 seasonId => Season) public seasons;
     mapping(uint32 tournamentId => Tournament) public tournaments;
@@ -123,7 +154,11 @@ contract TournamentManager is Ownable2Step {
 
     event ResultsFinalized(uint32 indexed tournamentId, bytes32 logRoot);
     event ResultsLocked(uint32 indexed tournamentId, bytes32 resultsHash, bytes32 logRoot);
-    event ResultsAmended(uint32 indexed tournamentId, bytes32 newResultsHash, string reason);
+
+    event ImportStarted(address indexed previous);
+    /// @dev The events that follow, up to the next Replayed, first happened at this time.
+    event Replayed(uint64 at);
+    event ImportSealed(uint32 steps);
 
     error UnknownSeason();
     error SeasonClosedError();
@@ -150,12 +185,23 @@ contract TournamentManager is Ownable2Step {
     error NothingToUndo();
     error NotLatestElimination();
     error BadPreviousHash();
+    error Importing();
+    error NotImporting();
+    error NotEmpty();
+    error BadPrevious();
+    error WrongStep();
 
     constructor(address initialOwner, IPlayerRegistry registry_) Ownable(initialOwner) {
         registry = registry_;
     }
 
+    modifier live() {
+        if (importing) revert Importing();
+        _;
+    }
+
     modifier onlyDirector(uint32 t) {
+        if (importing) revert Importing();
         if (t >= tournamentCount) revert UnknownTournament();
         if (msg.sender != tournaments[t].director) revert NotDirector();
         _;
@@ -166,15 +212,24 @@ contract TournamentManager is Ownable2Step {
     function createSeason(uint64 startsAt, uint64 endsAt)
         external
         onlyOwner
-        returns (uint32 seasonId)
+        live
+        returns (uint32)
     {
+        return _createSeason(startsAt, endsAt);
+    }
+
+    function _createSeason(uint64 startsAt, uint64 endsAt) private returns (uint32 seasonId) {
         if (endsAt <= startsAt) revert BadSchedule();
         seasonId = seasonCount++;
         seasons[seasonId] = Season({startsAt: startsAt, endsAt: endsAt, tournamentCount: 0, open: true});
         emit SeasonCreated(seasonId, startsAt, endsAt);
     }
 
-    function closeSeason(uint32 seasonId) external onlyOwner {
+    function closeSeason(uint32 seasonId) external onlyOwner live {
+        _closeSeason(seasonId);
+    }
+
+    function _closeSeason(uint32 seasonId) private {
         if (seasonId >= seasonCount) revert UnknownSeason();
         seasons[seasonId].open = false;
         emit SeasonClosed(seasonId);
@@ -185,11 +240,16 @@ contract TournamentManager is Ownable2Step {
     function createTournament(uint32 seasonId, address director)
         external
         onlyOwner
-        returns (uint32 t)
+        live
+        returns (uint32)
     {
+        return _createTournament(seasonId, director, block.timestamp);
+    }
+
+    function _createTournament(uint32 seasonId, address director, uint256 at) private returns (uint32 t) {
         if (seasonId >= seasonCount) revert UnknownSeason();
         if (!seasons[seasonId].open) revert SeasonClosedError();
-        if (block.timestamp > seasons[seasonId].endsAt) revert SeasonEnded();
+        if (at > seasons[seasonId].endsAt) revert SeasonEnded();
         if (director == address(0)) revert NotDirector();
 
         t = tournamentCount++;
@@ -203,7 +263,11 @@ contract TournamentManager is Ownable2Step {
         emit TournamentCreated(t, seasonId, director);
     }
 
-    function setDirector(uint32 t, address director) external onlyOwner {
+    function setDirector(uint32 t, address director) external onlyOwner live {
+        _setDirector(t, director);
+    }
+
+    function _setDirector(uint32 t, address director) private {
         if (director == address(0)) revert NotDirector();
         _requireStatusIn(t, TournamentStatus.Registering, TournamentStatus.Running);
         tournaments[t].director = director;
@@ -212,9 +276,13 @@ contract TournamentManager is Ownable2Step {
 
     /// @notice Cards in the air. Late registration stays open until closeLateReg().
     function startTournament(uint32 t) external onlyDirector(t) {
+        _start(t, block.timestamp);
+    }
+
+    function _start(uint32 t, uint256 at) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Registering) revert WrongStatus();
-        if (block.timestamp > seasons[tn.seasonId].endsAt) revert SeasonEnded();
+        if (at > seasons[tn.seasonId].endsAt) revert SeasonEnded();
         tn.status = TournamentStatus.Running;
         emit TournamentStarted(t);
     }
@@ -226,6 +294,10 @@ contract TournamentManager is Ownable2Step {
     ///      Only while Running: before the start, withdraw() could still shrink the field,
     ///      and markNoShow() would never get a window in which it is allowed.
     function closeLateReg(uint32 t) external onlyDirector(t) {
+        _closeLateReg(t);
+    }
+
+    function _closeLateReg(uint32 t) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Running) revert WrongStatus();
         if (!tn.lateRegOpen) revert LateRegHasClosed();
@@ -233,33 +305,39 @@ contract TournamentManager is Ownable2Step {
         emit LateRegClosed(t, tn.confirmedCount);
     }
 
-    function cancelTournament(uint32 t, string calldata reason) external {
+    function cancelTournament(uint32 t, string calldata reason) external live {
         if (t >= tournamentCount) revert UnknownTournament();
-        Tournament storage tn = tournaments[t];
-        if (msg.sender != owner() && msg.sender != tn.director) revert NotDirector();
+        if (msg.sender != owner() && msg.sender != tournaments[t].director) revert NotDirector();
+        _cancel(t, reason);
+    }
+
+    function _cancel(uint32 t, string memory reason) private {
         _requireStatusIn(t, TournamentStatus.Registering, TournamentStatus.Running);
-        tn.status = TournamentStatus.Cancelled;
+        tournaments[t].status = TournamentStatus.Cancelled;
         emit TournamentCancelled(t, reason);
     }
 
     // ---------------------------------------------------------- registration
 
     /// @notice Self-register for a tournament. Called by the player's own smart account.
-    function register(uint32 t) external returns (uint16 entryIdx) {
-        Tournament storage tn = tournaments[t];
-        _requireStatusIn(t, TournamentStatus.Registering, TournamentStatus.Running);
-        if (!tn.lateRegOpen) revert LateRegHasClosed();
+    function register(uint32 t) external live returns (uint16) {
+        _requireOpenField(t);
 
         bytes32 player = registry.userIdOf(msg.sender);
         if (player == bytes32(0)) revert NotRegisteredPlayer();
         if (!registry.isActive(player)) revert PlayerInactive();
+        return _register(t, player, uint64(block.timestamp));
+    }
+
+    function _register(uint32 t, bytes32 player, uint64 at) private returns (uint16 entryIdx) {
+        Tournament storage tn = tournaments[t];
         Entry[] storage es = _entries[t];
         uint32 plus1 = _activeEntryPlus1[t][player];
         if (plus1 != 0) {
             entryIdx = uint16(plus1 - 1);
             Entry storage old = es[entryIdx];
             if (old.status != EntryStatus.Withdrawn && old.status != EntryStatus.NoShow) revert AlreadyEntered();
-            old.registeredAt = uint64(block.timestamp);
+            old.registeredAt = at;
             old.status = EntryStatus.Registered;
             tn.confirmedCount += 1;
             emit Registered(t, entryIdx, player);
@@ -270,7 +348,7 @@ contract TournamentManager is Ownable2Step {
         es.push(
             Entry({
                 player: player,
-                registeredAt: uint64(block.timestamp),
+                registeredAt: at,
                 status: EntryStatus.Registered,
                 elimPosPlus1: 0,
                 eliminatedBy: NO_ELIMINATOR,
@@ -285,14 +363,16 @@ contract TournamentManager is Ownable2Step {
     }
 
     /// @notice Withdraw before the tournament starts. Freezeout rules: no re-entry after.
-    function withdraw(uint32 t) external {
+    function withdraw(uint32 t) external live {
         if (t >= tournamentCount) revert UnknownTournament();
-        Tournament storage tn = tournaments[t];
-        if (tn.status != TournamentStatus.Registering) revert WrongStatus();
+        if (tournaments[t].status != TournamentStatus.Registering) revert WrongStatus();
 
         bytes32 player = registry.userIdOf(msg.sender);
         if (player == bytes32(0)) revert NotRegisteredPlayer();
+        _withdraw(t, player);
+    }
 
+    function _withdraw(uint32 t, bytes32 player) private {
         uint32 plus1 = _activeEntryPlus1[t][player];
         if (plus1 == 0) revert NoActiveEntry();
         uint16 entryIdx = uint16(plus1 - 1);
@@ -300,7 +380,7 @@ contract TournamentManager is Ownable2Step {
         if (e.status != EntryStatus.Registered) revert NoActiveEntry();
 
         e.status = EntryStatus.Withdrawn;
-        tn.confirmedCount -= 1;
+        tournaments[t].confirmedCount -= 1;
 
         emit Withdrawn(t, entryIdx, player);
     }
@@ -311,6 +391,10 @@ contract TournamentManager is Ownable2Step {
     ///      after it is declared final would shift every derived place. How long to wait for
     ///      a late arrival is a judgement call, so it stays with the director, not the chain.
     function markNoShow(uint32 t, uint16[] calldata entryIdxs) external onlyDirector(t) {
+        _markNoShow(t, entryIdxs);
+    }
+
+    function _markNoShow(uint32 t, uint16[] memory entryIdxs) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Running) revert WrongStatus();
         if (!tn.lateRegOpen) revert LateRegHasClosed();
@@ -345,6 +429,10 @@ contract TournamentManager is Ownable2Step {
     ///      passes the shorter stack first. The tie is resolved at the table, where the
     ///      chip counts are known.
     function eliminate(uint32 t, Knockout[] calldata busts) external onlyDirector(t) {
+        _eliminate(t, busts);
+    }
+
+    function _eliminate(uint32 t, Knockout[] memory busts) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Running) revert WrongStatus();
 
@@ -399,6 +487,10 @@ contract TournamentManager is Ownable2Step {
     ///      before this bust; it is accepted only if folding the bust onto it gives the
     ///      current head. Undoing is on the record, and is impossible after finish().
     function undoElimination(uint32 t, uint16 entryIdx, bytes32 previousHash) external onlyDirector(t) {
+        _undoElimination(t, entryIdx, previousHash);
+    }
+
+    function _undoElimination(uint32 t, uint16 entryIdx, bytes32 previousHash) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Running) revert WrongStatus();
         uint16 count = tn.eliminatedCount;
@@ -423,6 +515,10 @@ contract TournamentManager is Ownable2Step {
 
     /// @notice Director seals the elimination order and publishes the local log's hash chain.
     function finish(uint32 t, bytes32 logRoot) external onlyDirector(t) {
+        _finish(t, logRoot);
+    }
+
+    function _finish(uint32 t, bytes32 logRoot) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Running) revert WrongStatus();
         if (tn.lateRegOpen) revert LateRegStillOpen();
@@ -435,8 +531,12 @@ contract TournamentManager is Ownable2Step {
     }
 
     /// @notice Superuser validates and makes the result permanent.
-    function lockResults(uint32 t) external onlyOwner {
+    function lockResults(uint32 t) external onlyOwner live {
         if (t >= tournamentCount) revert UnknownTournament();
+        _lockResults(t);
+    }
+
+    function _lockResults(uint32 t) private {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Finished) revert WrongStatus();
 
@@ -446,14 +546,88 @@ contract TournamentManager is Ownable2Step {
         emit ResultsLocked(t, hash, tn.logRoot);
     }
 
-    /// @notice Publish a correction to a locked result.
-    /// @dev Append-only by design. The original stands in the record beside the correction,
-    ///      because a registry that silently rewrites itself is worse than one that admits
-    ///      an error. Nothing here mutates the locked elimination order.
-    function amend(uint32 t, bytes32 newResultsHash, string calldata reason) external onlyOwner {
-        if (t >= tournamentCount) revert UnknownTournament();
-        if (tournaments[t].status != TournamentStatus.Locked) revert WrongStatus();
-        emit ResultsAmended(t, newResultsHash, reason);
+    // ---------------------------------------------------------------- import
+
+    /// @notice Open this contract, while still empty, to the history of the one it replaces.
+    /// @dev A locked result can never change here. A mistake is corrected by deploying a new
+    ///      manager and replaying the corrected history into it: the old contract stays
+    ///      readable, and `replaces` lets anyone compare the two.
+    function beginImport(address previous) external onlyOwner {
+        if (seasonCount != 0 || importing || replaces != address(0)) revert NotEmpty();
+        if (previous == address(0) || previous == address(this)) revert BadPrevious();
+        importing = true;
+        replaces = previous;
+        emit ImportStarted(previous);
+    }
+
+    /// @notice Replay actions in their original order, at their original times.
+    /// @dev Every rule about the state of a tournament applies as it did live, so an
+    ///      impossible history is refused. Who acted is not checked, and neither are
+    ///      usernames: the import script does that against the registry.
+    /// @param from How many steps came before, so that a repeated call cannot apply twice.
+    function replay(uint32 from, Step[] calldata steps) external onlyOwner {
+        if (!importing) revert NotImporting();
+        if (from != stepsReplayed) revert WrongStep();
+        uint64 last = lastReplayedAt;
+        for (uint256 i; i < steps.length; ++i) {
+            Step calldata s = steps[i];
+            if (s.at < last || s.at > block.timestamp) revert BadSchedule();
+            last = s.at;
+            emit Replayed(s.at);
+            _replay(s);
+        }
+        lastReplayedAt = last;
+        stepsReplayed = from + uint32(steps.length);
+    }
+
+    /// @notice End the import, for good. Only now can the contract be used.
+    function sealImport() external onlyOwner {
+        if (!importing) revert NotImporting();
+        importing = false;
+        emit ImportSealed(stepsReplayed);
+    }
+
+    function _replay(Step calldata s) private {
+        Action a = s.action;
+        uint32 id = s.id;
+        if (a == Action.CreateSeason) {
+            (uint64 startsAt, uint64 endsAt) = abi.decode(s.data, (uint64, uint64));
+            _createSeason(startsAt, endsAt);
+        } else if (a == Action.CloseSeason) {
+            _closeSeason(id);
+        } else if (a == Action.CreateTournament) {
+            _createTournament(id, abi.decode(s.data, (address)), s.at);
+        } else {
+            if (id >= tournamentCount) revert UnknownTournament();
+            if (a == Action.SetDirector) {
+                _setDirector(id, abi.decode(s.data, (address)));
+            } else if (a == Action.Start) {
+                _start(id, s.at);
+            } else if (a == Action.CloseLateReg) {
+                _closeLateReg(id);
+            } else if (a == Action.Cancel) {
+                _cancel(id, abi.decode(s.data, (string)));
+            } else if (a == Action.Register) {
+                _requireOpenField(id);
+                bytes32 player = abi.decode(s.data, (bytes32));
+                if (player == bytes32(0)) revert NotRegisteredPlayer();
+                _register(id, player, s.at);
+            } else if (a == Action.Withdraw) {
+                if (tournaments[id].status != TournamentStatus.Registering) revert WrongStatus();
+                _withdraw(id, abi.decode(s.data, (bytes32)));
+            } else if (a == Action.NoShow) {
+                _markNoShow(id, abi.decode(s.data, (uint16[])));
+            } else if (a == Action.Eliminate) {
+                _eliminate(id, abi.decode(s.data, (Knockout[])));
+            } else if (a == Action.Undo) {
+                (uint16 entryIdx, bytes32 previousHash) = abi.decode(s.data, (uint16, bytes32));
+                _undoElimination(id, entryIdx, previousHash);
+            } else if (a == Action.Finish) {
+                _finish(id, abi.decode(s.data, (bytes32)));
+            } else {
+                _lockResults(id);
+            }
+        }
     }
 
     // ----------------------------------------------------------------- views
@@ -516,6 +690,11 @@ contract TournamentManager is Ownable2Step {
     }
 
     // -------------------------------------------------------------- internal
+
+    function _requireOpenField(uint32 t) private view {
+        _requireStatusIn(t, TournamentStatus.Registering, TournamentStatus.Running);
+        if (!tournaments[t].lateRegOpen) revert LateRegHasClosed();
+    }
 
     function _requireStatusIn(uint32 t, TournamentStatus a, TournamentStatus b) internal view {
         if (t >= tournamentCount) revert UnknownTournament();

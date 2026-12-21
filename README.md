@@ -2,14 +2,14 @@
 
 A record of live Texas Hold'em freezeout tournaments: who entered, and the order in which they
 were eliminated. Finishing places are derived from that order, and a locked result cannot be
-changed, only amended on the record.
+changed in place: see [Correcting a mistake](#correcting-a-mistake).
 
 The same application runs on either of two backends:
 
 | | zkSync Era | SQLite server |
 |---|---|---|
 | Where records live | Three smart contracts | One database file |
-| Who can rewrite them | Nobody | Whoever runs the server |
+| Who can rewrite them | Nobody. The superuser can publish a corrected contract, beside the old one | Whoever runs the server |
 | Sign-in | The player's account key | Username and password |
 | Who pays | A paymaster you fund pays players' gas | Nobody, you host the server |
 
@@ -28,7 +28,7 @@ npm run compile
 
 ## Roles
 
-- **Superuser:** creates seasons and tournaments, assigns directors, locks and amends results.
+- **Superuser:** creates seasons and tournaments, assigns directors, locks results.
 - **Director:** runs a tournament on the night.
 - **Player:** claims a username, registers, withdraws.
 
@@ -176,9 +176,56 @@ Things to know:
   public.
 - There is no re-entry after a bust.
 - Players can be eliminated while late registration is still open.
-- A mistake can be undone only before `finish`. After the lock, `amend` publishes a correction.
+- A mistake can be undone only before `finish`. After that, see
+  [Correcting a mistake](#correcting-a-mistake).
+- A tournament's date is that of its `TournamentStarted` event, on both backends.
 - A director can `cancelTournament` before it is finished.
 - No tournament can be created or started after its season ends.
+
+## Correcting a mistake
+
+There is no way to change a finished or locked result in place. Instead, back up the whole
+history, correct it, and put the corrected version in service. The history is replayed under
+the normal rules, so places, counts and hashes are recalculated and an impossible history is
+refused. Do this when no tournament is being played.
+
+### SQLite
+
+```bash
+npm run server:admin -- backup fix.db --editable
+# correct the `events` table of fix.db with any SQLite tool
+npm run server:admin -- swap fix.db              # shows what would change
+npm run server:admin -- swap fix.db --apply      # saves the current version, then swaps
+```
+
+The server keeps running. For example, to change who was knocked out in one event:
+
+```sql
+UPDATE events SET args = json_set(args, '$.entryIdx', 4) WHERE seq = 123;
+```
+
+- Edit only `events`; the seasons, tournaments and entries tables are rebuilt from it.
+- To add an event, insert it with the time (`at`) at which it belongs.
+- Players, passwords and superuser rights are not swapped; they stay as they are live.
+- If a tournament event was recorded since the backup, the swap is refused. `--discard-newer`
+  overrides that, and also lets you go back to an ordinary older backup.
+
+### zkSync
+
+```bash
+ACTION=export FILE=fix.json npx hardhat run scripts/manager-history.ts --network <net>
+# correct the steps in fix.json
+ACTION=check FILE=fix.json npx hardhat run scripts/manager-history.ts --network <net>
+ACTION=redeploy FILE=fix.json npx hardhat run scripts/manager-history.ts --network <net>
+```
+
+`redeploy` needs `PRIVATE_KEY`. It deploys a new `TournamentManager`, replays the history with its
+original times, checks it, seals it against any further import, moves the sponsorship over, and
+updates `deployments/<net>.json`. Players keep their usernames, and directors stay operators.
+
+The old contract stays on chain, and the new one names it in `replaces()`, so anyone can compare
+the two. It also still accepts calls, so give every client the new address. If the import is
+interrupted, repeat the command with the `RESUME=0x...` it printed.
 
 ## Use the library
 
