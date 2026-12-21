@@ -128,7 +128,14 @@ describe("sponsored transactions (anvil-zksync)", function () {
     registry = await deploy("PlayerRegistry", [rich.address]);
     manager = await deploy("TournamentManager", [rich.address, await registry.getAddress()]);
     // Cooldown 0 so the happy-path tests can chain calls; the cooldown test raises it.
-    paymaster = await deploy("TournamentPaymaster", [rich.address, "0", "3000000"]);
+    paymaster = await deploy("TournamentPaymaster", [
+      rich.address,
+      await registry.getAddress(),
+      "0",
+      "3000000",
+      ethers.parseEther("0.1").toString(),
+      1000,
+    ]);
     paymasterAddr = await paymaster.getAddress();
 
     const sel = (c: Contract, sig: string) => c.interface.getFunction(sig)!.selector;
@@ -136,18 +143,21 @@ describe("sponsored transactions (anvil-zksync)", function () {
       await paymaster.setAllowedBatch(
         await registry.getAddress(),
         [sel(registry, "claimUsername(bytes32)")],
-        true
+        1 // Audience.Newcomer
       )
     ).wait();
     await (
       await paymaster.setAllowedBatch(
         await manager.getAddress(),
-        [
-          sel(manager, "register(uint32)"),
-          sel(manager, "startTournament(uint32)"),
-          sel(manager, "closeLateReg(uint32)"),
-        ],
-        true
+        [sel(manager, "register(uint32)")],
+        2 // Audience.Player
+      )
+    ).wait();
+    await (
+      await paymaster.setAllowedBatch(
+        await manager.getAddress(),
+        [sel(manager, "startTournament(uint32)"), sel(manager, "closeLateReg(uint32)")],
+        3 // Audience.Operator
       )
     ).wait();
     await (await rich.sendTransaction({ to: paymasterAddr, value: ethers.parseEther("0.5") })).wait();
@@ -211,13 +221,14 @@ describe("sponsored transactions (anvil-zksync)", function () {
     const player = newWallet();
     await (await paymaster.setCooldown(3600)).wait();
 
+    // The cooldown is per call, so a newcomer registers straight after claiming a name.
     await sponsored(registry, player, "claimUsername", name32(`p${uniq()}`));
-    await expectDeclined(manager, player, "register", [0], "CooldownActive");
-    expect((await manager.activeEntryOf(0, await registry.userIdOf(player.address)))[0]).to.equal(false);
-
-    await (await paymaster.setCooldown(0)).wait();
     await sponsored(manager, player, "register", 0);
-    expect((await manager.activeEntryOf(0, await registry.userIdOf(player.address)))[0]).to.equal(true);
+    await expectDeclined(manager, player, "register", [0], "CooldownActive");
+
+    // Lowered, the paymaster lets it through to the contract, which refuses the re-entry.
+    await (await paymaster.setCooldown(0)).wait();
+    await expectDeclined(manager, player, "register", [0], "AlreadyEntered");
   });
 
   it("lets an operator send back-to-back calls despite the cooldown", async () => {
@@ -225,11 +236,36 @@ describe("sponsored transactions (anvil-zksync)", function () {
     await (await paymaster.setOperator(director.address, true)).wait();
     expect(await provider.getBalance(director.address)).to.equal(0n);
 
+    const second = await manager.tournamentCount();
+    await (await manager.createTournament(0, director.address)).wait();
     await sponsored(manager, director, "startTournament", 0);
+    await sponsored(manager, director, "startTournament", second);
     await sponsored(manager, director, "closeLateReg", 0);
 
     expect((await manager.tournaments(0)).lateRegOpen).to.equal(false);
     await (await paymaster.setOperator(director.address, false)).wait();
+  });
+
+  it("sponsors director calls for operators only", async () => {
+    await expectDeclined(manager, newWallet(), "startTournament", [0], "OperatorOnly");
+  });
+
+  it("sponsors player calls for registered players only", async () => {
+    await expectDeclined(manager, newWallet(), "register", [0], "PlayerOnly");
+  });
+
+  it("measures the daily budget by what was really spent, refunds included", async () => {
+    await (await paymaster.setDailyBudget(ethers.parseEther("0.1"))).wait();
+    await sponsored(registry, newWallet(), "claimUsername", name32(`p${uniq()}`));
+    const floor = await paymaster.spendFloor();
+    const before = await provider.getBalance(paymasterAddr);
+    await sponsored(registry, newWallet(), "claimUsername", name32(`p${uniq()}`));
+
+    // Refunds must not count as top-ups, which would move the floor.
+    expect(await paymaster.spendFloor()).to.equal(floor);
+    const spent = before - (await provider.getBalance(paymasterAddr));
+    expect(spent).to.be.greaterThan(0n);
+    expect(before - floor).to.be.lessThanOrEqual(ethers.parseEther("0.1"));
   });
 
   it("declines everything while paused", async () => {
@@ -256,12 +292,20 @@ describe("sponsored transactions (anvil-zksync)", function () {
     await (
       await paymaster.setAllowedBatch(
         await manager.getAddress(),
-        ["withdraw", "markNoShow", "eliminate", "finish", "cancelTournament"].map(
-          (fn) => manager.interface.getFunction(fn)!.selector
-        ),
-        true
+        ["withdraw"].map((fn) => manager.interface.getFunction(fn)!.selector),
+        2 // Audience.Player
       )
     ).wait();
+    await (
+      await paymaster.setAllowedBatch(
+        await manager.getAddress(),
+        ["markNoShow", "eliminate", "undoElimination", "finish", "cancelTournament"].map(
+          (fn) => manager.interface.getFunction(fn)!.selector
+        ),
+        3 // Audience.Operator
+      )
+    ).wait();
+    await (await paymaster.setOperator(director.address, true)).wait();
     const config = {
       backend: "zksync" as const,
       contracts: {
@@ -281,6 +325,10 @@ describe("sponsored transactions (anvil-zksync)", function () {
 
     const wallets = Array.from({ length: 5 }, newWallet);
     const people = wallets.map(ledgerOf);
+    // A paymaster that will not pay is reported by name, and nothing is sent.
+    await (await paymaster.setPaused(true)).wait();
+    expect((await people[0].claimUsername(`p-${uniq()}`).catch((e) => e)).code).to.equal("PaymasterPaused");
+    await (await paymaster.setPaused(false)).wait();
     for (const p of people) {
       await p.claimUsername(`p-${uniq()}`);
       await p.register(t);
@@ -289,6 +337,8 @@ describe("sponsored transactions (anvil-zksync)", function () {
     await boss.startTournament(t);
     await boss.markNoShow(t, [3]);
     await boss.closeLateReg(t);
+    await submitOrder(boss, t, [{ entryIdx: 1, by: 0 }]);
+    await boss.undoElimination(t); // the director had the wrong player
     await submitOrder(boss, t, [{ entryIdx: 2, by: 0 }, { entryIdx: 0, by: 1 }]);
 
     // A refused call is named, and never sent.

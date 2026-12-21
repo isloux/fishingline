@@ -209,7 +209,7 @@ describe("SQLite server", () => {
       const boss = server.visitor().ledger;
       const id = await boss.signUp("boss", PASSWORD);
       promote(id);
-      await boss.createSeason(1, 2);
+      await boss.createSeason(1, 4_000_000_000);
       await boss.createTournament(0, id);
       const people = await Promise.all(
         Array.from({ length: 8 }, async (_, i) => {
@@ -232,7 +232,7 @@ describe("SQLite server", () => {
       const db = openDb(path);
       expect(statSync(path).mode & 0o077, "readable by others").to.equal(0);
       const w = await sqliteWorld(2, db);
-      await w.superuser.createSeason(1, 2);
+      await w.superuser.createSeason(1, 4_000_000_000);
       await w.superuser.createTournament(0, (await w.director.me())!.account);
       await w.players[0].register(0);
       const before = await w.stranger.events();
@@ -258,7 +258,7 @@ describe("SQLite server", () => {
 
     it("refuses to rewrite history, and verification notices edited results", async () => {
       const w = await sqliteWorld(3);
-      await w.superuser.createSeason(1, 2);
+      await w.superuser.createSeason(1, 4_000_000_000);
       await w.superuser.createTournament(0, (await w.director.me())!.account);
       for (const p of w.players) await p.register(0);
       await w.director.startTournament(0);
@@ -278,9 +278,9 @@ describe("SQLite server", () => {
 
     it("stops at 65535 entries, as the contract does", async () => {
       const w = await sqliteWorld(1);
-      await w.superuser.createSeason(1, 2);
+      await w.superuser.createSeason(1, 4_000_000_000);
       await w.superuser.createTournament(0, (await w.director.me())!.account);
-      const id = (await w.players[0].me())!.userId;
+      const id = (await w.superuser.me())!.userId; // any player but the two registering below
       w.db
         .prepare(
           `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 65533)

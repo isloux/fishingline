@@ -34,6 +34,7 @@ contract PlayerRegistry is Ownable2Step {
     event PlayerReactivated(bytes32 indexed userId);
 
     error EmptyUsername();
+    error InvalidUsername();
     error UsernameTaken();
     error AccountAlreadyLinked();
     error UnknownPlayer();
@@ -48,6 +49,7 @@ contract PlayerRegistry is Ownable2Step {
     ///      Uniqueness is case-insensitive: "Zoe" and "zoe" resolve to the same userId.
     function claimUsername(bytes32 username) external returns (bytes32 id) {
         if (username == bytes32(0)) revert EmptyUsername();
+        _checkUsername(username);
         if (userIdOf[msg.sender] != bytes32(0)) revert AccountAlreadyLinked();
 
         id = userIdFor(username);
@@ -109,6 +111,23 @@ contract PlayerRegistry is Ownable2Step {
     }
 
     // -------------------------------------------------------------- internal
+
+    /// @dev 3 to 31 of A-Z a-z 0-9 _ . - followed only by zeros, so that no name can pass
+    ///      for another through hidden or lookalike characters. Same rule as ledger/username.ts.
+    function _checkUsername(bytes32 name) internal pure {
+        uint256 length;
+        while (length < 32 && name[length] != 0) {
+            bytes1 c = name[length];
+            bool ok = (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c == "_"
+                || c == "." || c == "-";
+            if (!ok) revert InvalidUsername();
+            ++length;
+        }
+        if (length < 3 || length > 31) revert InvalidUsername();
+        for (uint256 i = length + 1; i < 32; ++i) {
+            if (name[i] != 0) revert InvalidUsername();
+        }
+    }
 
     /// @dev Lowercases ASCII A-Z so username claims are case-insensitive. Normalizing
     ///      on-chain rather than trusting a client-supplied normalized form removes the

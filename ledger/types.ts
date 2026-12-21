@@ -84,7 +84,7 @@ export interface Me {
 }
 
 /** Events about one player's entry; these carry `player` and can be filtered by it. */
-export const ENTRY_EVENTS = ["Registered", "Withdrawn", "NoShowRemoved", "Eliminated"] as const;
+export const ENTRY_EVENTS = ["Registered", "Withdrawn", "NoShowRemoved", "Eliminated", "EliminationUndone"] as const;
 
 /** Every event that carries a tournamentId. */
 export const TOURNAMENT_EVENTS = [
@@ -154,6 +154,8 @@ export interface Ledger {
   closeLateReg(t: number): Promise<void>;
   markNoShow(t: number, entryIdxs: number[]): Promise<void>;
   eliminate(t: number, busts: Knockout[]): Promise<void>;
+  /** Takes back the latest bust. Repeat to go further; not possible after finish(). */
+  undoElimination(t: number): Promise<void>;
   finish(t: number, logRoot: Hex32): Promise<void>;
   /** Also open to the superuser. */
   cancelTournament(t: number, reason: string): Promise<void>;

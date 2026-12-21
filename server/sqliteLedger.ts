@@ -141,11 +141,12 @@ export class SqliteLedger implements T.Ledger {
     T.checkId(seasonId);
     return this.write(() => {
       this.onlyOwner();
-      const season = this.db.prepare("SELECT open FROM seasons WHERE id = ?").get(seasonId) as
-        | { open: number }
+      const season = this.db.prepare("SELECT open, ends_at FROM seasons WHERE id = ?").get(seasonId) as
+        | { open: number; ends_at: number }
         | undefined;
       if (!season) throw new LedgerError("UnknownSeason");
       if (!season.open) throw new LedgerError("SeasonClosedError");
+      if (this.clock() > season.ends_at) throw new LedgerError("SeasonEnded");
       const who = this.checkDirector(director);
 
       const id = this.count("tournaments");
@@ -175,7 +176,12 @@ export class SqliteLedger implements T.Ledger {
   async startTournament(t: number) {
     T.checkId(t);
     this.write(() => {
-      this.inStatus(this.onlyDirector(t), TournamentStatus.Registering);
+      const tn = this.onlyDirector(t);
+      this.inStatus(tn, TournamentStatus.Registering);
+      const { ends_at } = this.db.prepare("SELECT ends_at FROM seasons WHERE id = ?").get(tn.season_id) as {
+        ends_at: number;
+      };
+      if (this.clock() > ends_at) throw new LedgerError("SeasonEnded");
       this.update(t, { status: TournamentStatus.Running });
       this.emit("TournamentStarted", { tournamentId: t });
     });
@@ -216,19 +222,29 @@ export class SqliteLedger implements T.Ledger {
       const p = this.caller && this.player(this.caller);
       if (!p) throw new LedgerError("NotRegisteredPlayer");
       if (!p.active) throw new LedgerError("PlayerInactive");
-      const blocking = this.db
-        .prepare("SELECT 1 FROM entries WHERE tournament_id = ? AND player = ? AND status IN (1, 4)")
-        .get(t, p.user_id);
-      if (blocking) throw new LedgerError("AlreadyEntered");
-
-      const idx = this.entryCount(t);
-      if (idx >= T.NO_ELIMINATOR) throw new LedgerError("FieldFull");
-      this.db
-        .prepare(
-          `INSERT INTO entries (tournament_id, entry_idx, player, registered_at, status, eliminated_by)
-           VALUES (?, ?, ?, ?, ?, ?)`
-        )
-        .run(t, idx, p.user_id, this.clock(), EntryStatus.Registered, T.NO_ELIMINATOR);
+      // One entry per player: whoever withdrew or was a no-show takes theirs back.
+      const old = this.db
+        .prepare("SELECT * FROM entries WHERE tournament_id = ? AND player = ? ORDER BY entry_idx DESC LIMIT 1")
+        .get(t, p.user_id) as EntryRow | undefined;
+      let idx: number;
+      if (old) {
+        if (old.status !== EntryStatus.Withdrawn && old.status !== EntryStatus.NoShow) {
+          throw new LedgerError("AlreadyEntered");
+        }
+        idx = old.entry_idx;
+        this.db
+          .prepare("UPDATE entries SET status = ?, registered_at = ? WHERE tournament_id = ? AND entry_idx = ?")
+          .run(EntryStatus.Registered, this.clock(), t, idx);
+      } else {
+        idx = this.entryCount(t);
+        if (idx >= T.NO_ELIMINATOR) throw new LedgerError("FieldFull");
+        this.db
+          .prepare(
+            `INSERT INTO entries (tournament_id, entry_idx, player, registered_at, status, eliminated_by)
+             VALUES (?, ?, ?, ?, ?, ?)`
+          )
+          .run(t, idx, p.user_id, this.clock(), EntryStatus.Registered, T.NO_ELIMINATOR);
+      }
       this.update(t, { confirmed_count: tn.confirmed_count + 1 });
       this.emit("Registered", { tournamentId: t, entryIdx: idx, player: p.user_id });
       return idx;
@@ -265,6 +281,10 @@ export class SqliteLedger implements T.Ledger {
         const e = this.entry(t, idx);
         if (!e) throw new LedgerError("BadEntryIndex");
         if (e.status !== EntryStatus.Registered) throw new LedgerError("EntryNotActive");
+        const credited = this.db
+          .prepare("SELECT 1 FROM entries WHERE tournament_id = ? AND eliminated_by = ?")
+          .get(t, idx);
+        if (credited) throw new LedgerError("HasKnockouts");
         if (confirmed < tn.eliminated_count + 2) throw new LedgerError("WouldLeaveNoSurvivor");
 
         this.setEntryStatus(t, idx, EntryStatus.NoShow);
@@ -307,6 +327,29 @@ export class SqliteLedger implements T.Ledger {
         this.emit("Eliminated", { tournamentId: t, entryIdx: idx, player: e.player, elimPos: count, eliminatedBy: by });
       }
       this.update(t, { eliminated_count: count, order_hash: foldOrder(busts, tn.order_hash) });
+    });
+  }
+
+  async undoElimination(t: number) {
+    T.checkId(t);
+    this.write(() => {
+      const tn = this.onlyDirector(t);
+      this.inStatus(tn, TournamentStatus.Running);
+      const count = tn.eliminated_count;
+      if (!count) throw new LedgerError("NothingToUndo");
+
+      const out = this.db
+        .prepare("SELECT * FROM entries WHERE tournament_id = ? AND elim_pos > 0 ORDER BY elim_pos")
+        .all(t) as EntryRow[];
+      const last = out.pop()!;
+      this.db
+        .prepare(
+          "UPDATE entries SET status = ?, elim_pos = 0, eliminated_by = ? WHERE tournament_id = ? AND entry_idx = ?"
+        )
+        .run(EntryStatus.Registered, T.NO_ELIMINATOR, t, last.entry_idx);
+      const before = foldOrder(out.map((e) => ({ entryIdx: e.entry_idx, by: e.eliminated_by })));
+      this.update(t, { eliminated_count: count - 1, order_hash: before });
+      this.emit("EliminationUndone", { tournamentId: t, entryIdx: last.entry_idx, player: last.player, elimPos: count });
     });
   }
 

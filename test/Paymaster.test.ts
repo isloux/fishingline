@@ -46,6 +46,8 @@ function tx(opts: {
   };
 }
 
+const [CLOSED, PLAYER] = [0, 2]; // TournamentPaymaster.Audience
+
 describe("TournamentPaymaster", () => {
   let paymaster: TournamentPaymaster;
   let owner: HardhatEthersSigner;
@@ -69,13 +71,11 @@ describe("TournamentPaymaster", () => {
 
     paymaster = await (
       await ethers.getContractFactory("TournamentPaymaster")
-    ).deploy(owner.address, COOLDOWN, MAX_GAS);
+    ).deploy(owner.address, await registry.getAddress(), COOLDOWN, MAX_GAS, ethers.parseEther("10"), 10);
 
-    await paymaster.setAllowed(
-      managerAddr,
-      manager.interface.getFunction("register").selector,
-      true
-    );
+    await registry.connect(player).claimUsername(ethers.encodeBytes32String("player"));
+    await registry.connect(director).claimUsername(ethers.encodeBytes32String("director"));
+    await paymaster.setAllowed(managerAddr, manager.interface.getFunction("register").selector, PLAYER);
     await owner.sendTransaction({
       to: await paymaster.getAddress(),
       value: ethers.parseEther("1"),
@@ -250,7 +250,7 @@ describe("TournamentPaymaster", () => {
   describe("admin", () => {
     it("restricts configuration to the owner", async () => {
       for (const call of [
-        paymaster.connect(player).setAllowed(managerAddr, "0x12345678", true),
+        paymaster.connect(player).setAllowed(managerAddr, "0x12345678", PLAYER),
         paymaster.connect(player).setOperator(director.address, true),
         paymaster.connect(player).setCooldown(1),
         paymaster.connect(player).setMaxSponsoredGas(1),
@@ -278,12 +278,12 @@ describe("TournamentPaymaster", () => {
 
     it("opens several selectors in one call", async () => {
       const sels = ["0x11111111", "0x22222222", "0x33333333"];
-      await paymaster.setAllowedBatch(managerAddr, sels, true);
+      await paymaster.setAllowedBatch(managerAddr, sels, PLAYER);
       for (const s of sels) {
-        expect(await paymaster.allowed(managerAddr, s)).to.equal(true);
+        expect(await paymaster.audienceOf(managerAddr, s)).to.equal(PLAYER);
       }
-      await paymaster.setAllowedBatch(managerAddr, sels, false);
-      expect(await paymaster.allowed(managerAddr, sels[0])).to.equal(false);
+      await paymaster.setAllowedBatch(managerAddr, sels, CLOSED);
+      expect(await paymaster.audienceOf(managerAddr, sels[0])).to.equal(CLOSED);
     });
 
     it("accepts funding and reports it", async () => {

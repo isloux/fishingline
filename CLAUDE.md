@@ -23,10 +23,10 @@ npm run abi                          # regenerate ledger/contract/abi.ts after c
 npm run server:build                 # compile the SQLite server to dist/ (needed before the next two)
 npm run server                       # run it; settings in .env.server (see .env.server.example)
 npm run server:admin -- <command>    # superuser | revoke | password | backup
-npm run paymaster                    # scripts/paymaster-admin.ts (ACTION=status|fund|withdraw|operator|pause|unpause)
+npm run paymaster                    # scripts/paymaster-admin.ts (ACTION=status|fund|withdraw|budget|operator|pause|unpause)
 ```
 
-Deploy needs `DEPLOYER_PRIVATE_KEY` (in `.env`, gitignored); `paymaster-admin` uses `PRIVATE_KEY`. Optional deploy env: `OWNER`, `PAYMASTER_FUNDING`, `COOLDOWN`, `MAX_SPONSORED_GAS`. Deploy writes addresses to `deployments/<network>.json`, which is committed and read by `paymaster-admin`.
+Deploy needs `DEPLOYER_PRIVATE_KEY` (in `.env`, gitignored); `paymaster-admin` uses `PRIVATE_KEY`. Optional deploy env: `OWNER`, `PAYMASTER_FUNDING`, `COOLDOWN`, `MAX_SPONSORED_GAS`, `DAILY_BUDGET`, `NEWCOMERS_PER_DAY`. Deploy writes addresses to `deployments/<network>.json`, which is committed and read by `paymaster-admin`.
 
 ## Architecture
 
@@ -34,7 +34,7 @@ Three contracts in `contracts/`, all `Ownable2Step` (the owner is the "superuser
 
 - **PlayerRegistry** — maps pseudonymous `userId` (derived from username + a namespace constant, never from an address) to the controlling smart account, so identity survives a TournamentManager redeploy. Supports account recovery and deactivation.
 - **TournamentManager** — seasons and tournaments with a status machine (Registering → Running → Finished → Locked, or Cancelled), per-entry status, and directors. It depends on the registry via the `IPlayerRegistry` interface declared in the same file.
-- **TournamentPaymaster** — sponsors gas so players and directors hold no ETH. Closed by default: an allowlist of (target, selector) pairs, per-sender cooldown (operators exempt), and a max-gas cap. Superuser-only calls (`lockResults`, `amend`, `createSeason`, `createTournament`) are deliberately NOT allowlisted. The deploy script's selector list must be kept in sync when adding player/director functions.
+- **TournamentPaymaster** — sponsors gas so players and directors hold no ETH. Closed by default: each (target, selector) pair is opened to one audience (newcomer, registered player, or operator), with a per-sender, per-call cooldown, a max-gas cap, a daily spending budget, and a daily number of newcomers. Operators skip audience and cooldown, so directors must be operators. Accounts with their own code are refused unless the owner approves the code hash. `refusalFor()` says why a call would be declined; `ContractLedger` asks before sending. Superuser-only calls (`lockResults`, `amend`, `createSeason`, `createTournament`) are deliberately NOT allowlisted. The deploy script's selector lists must be kept in sync when adding player/director functions.
 
 The same application runs on either backend:
 
@@ -50,6 +50,9 @@ Design invariants that span files:
 - **Places are derived, never stored.** The manager keeps only the elimination order (as a running keccak hash fold of `(prevHash, entryIdx, by)`, emitted via `Eliminated` events) and field size; `placeOf()` computes places. Clients rebuild standings by replaying events and verify against the on-chain hash — `foldOrder()` in `ledger/hash.ts` mirrors the fold, so changing the hash encoding in `eliminate()` breaks it.
 - **Storage packing is load-bearing.** Struct field order is chosen so hot-path data shares slots (see `@dev` comments on `Player`, `Season`, and the tournament/entry structs). Reordering fields costs gas; `hardhat.config.ts` emits `storageLayout`.
 - `by == 65535` (`NO_ELIMINATOR`) is the sentinel for a bust with no credited knockout; entry indexes are capped below it.
+- A player has one entry per tournament, reused after a withdrawal or no-show.
+- `undoElimination()` takes back only the latest bust, only while Running; the caller supplies the previous hash. Replaying events must handle `EliminationUndone`.
+- Usernames: the rule in `PlayerRegistry._checkUsername` and `ledger/username.ts` must match.
 - Schedules/blind levels are intentionally off-chain; the chain only records that the director closed late registration.
 
 ## Testing notes

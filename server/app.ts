@@ -45,6 +45,7 @@ const WRITES: Partial<Record<Method, number>> = {
   closeLateReg: 1,
   markNoShow: 2,
   eliminate: 2,
+  undoElimination: 1,
   finish: 2,
   cancelTournament: 2,
   createSeason: 2,

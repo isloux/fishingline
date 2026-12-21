@@ -40,7 +40,7 @@ describe("knockouts", () => {
     await manager.createTournament(0, director.address);
 
     for (let i = 0; i < FIELD; i++) {
-      await registry.connect(players[i]).claimUsername(name32(`p${i}`));
+      await registry.connect(players[i]).claimUsername(name32(`p-${i}`));
       await manager.connect(players[i]).register(0);
     }
     await manager.connect(director).startTournament(0);

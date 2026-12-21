@@ -11,8 +11,8 @@ import * as hre from "hardhat";
  *
  * Env:
  *   PRIVATE_KEY  required, must be the paymaster owner for write actions
- *   ACTION       status | fund | withdraw | operator | pause | unpause   (default status)
- *   AMOUNT       ETH, for fund/withdraw
+ *   ACTION       status | fund | withdraw | budget | operator | pause | unpause   (default status)
+ *   AMOUNT       ETH, for fund/withdraw/budget; `all` withdraws the whole balance
  *   ADDRESS      for operator / withdraw destination
  *   ENABLE       true|false for operator (default true)
  */
@@ -40,6 +40,8 @@ async function main() {
     console.log(`paused      ${await paymaster.paused()}`);
     console.log(`cooldown    ${await paymaster.cooldown()} s`);
     console.log(`maxGas      ${await paymaster.maxSponsoredGas()}`);
+    console.log(`budget      ${ethers.formatEther(await paymaster.dailyBudget())} ETH a day`);
+    console.log(`newcomers   ${await paymaster.newcomerDailyLimit()} a day`);
 
     // Rough runway, using the measured cost of a full 8-player tournament.
     const perTournament = ethers.parseEther("0.000058");
@@ -74,12 +76,22 @@ async function main() {
     case "withdraw": {
       if (!wallet) throw new Error("PRIVATE_KEY is required");
       const to = process.env.ADDRESS ?? wallet.address;
-      const amount = process.env.AMOUNT
-        ? ethers.parseEther(process.env.AMOUNT)
-        : 0n; // 0 means the whole balance
+      // The contract reads 0 as "everything", so that has to be asked for by name.
+      const asked = need(process.env.AMOUNT, "AMOUNT");
+      const amount = asked === "all" ? 0n : ethers.parseEther(asked);
+      if (asked !== "all" && amount <= 0n) throw new Error("AMOUNT must be above 0, or `all`");
       const tx = await paymaster.withdraw(to, amount);
       await tx.wait();
       console.log(`withdrew to ${to}  (${tx.hash})`);
+      break;
+    }
+
+    case "budget": {
+      if (!wallet) throw new Error("PRIVATE_KEY is required");
+      const value = ethers.parseEther(need(process.env.AMOUNT, "AMOUNT"));
+      const tx = await paymaster.setDailyBudget(value);
+      await tx.wait();
+      console.log(`daily budget ${ethers.formatEther(value)} ETH  (${tx.hash})`);
       break;
     }
 

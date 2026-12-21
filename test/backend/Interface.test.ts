@@ -16,6 +16,7 @@ import { World, contractWorld, httpWorld, outcome, sqliteWorld } from "../helper
 
 const ko = (entryIdx: number, by = NO_ELIMINATOR) => ({ entryIdx, by });
 const ROOT = "0x" + "ab".repeat(32);
+const FAR = 4_000_000_000; // ahead of both the chain's clock and the server's
 
 /** One specification, run against every way of reaching a ledger. */
 for (const [name, open] of [
@@ -33,7 +34,7 @@ for (const [name, open] of [
     beforeEach(async () => {
       w = await open(4);
       directorId = (await w.director.me())!.account;
-      expect(await w.superuser.createSeason(1000, 2000)).to.equal(0);
+      expect(await w.superuser.createSeason(1000, FAR)).to.equal(0);
       expect(await w.superuser.createTournament(0, directorId)).to.equal(0);
     });
     afterEach(() => w?.close());
@@ -57,9 +58,9 @@ for (const [name, open] of [
     it("runs a tournament from registration to a verified, locked result", async () => {
       await field(4);
       await w.players[3].withdraw(0);
-      expect(await w.players[3].register(0)).to.equal(4); // changed their mind again
+      expect(await w.players[3].register(0)).to.equal(3); // back to the same entry
       await w.director.startTournament(0);
-      await w.director.markNoShow(0, [4]);
+      await w.director.markNoShow(0, [3]);
       await w.director.closeLateReg(0);
       await w.director.eliminate(0, [ko(2, 0), ko(0, 1)]);
       expect(await w.stranger.placeOf(0, 1)).to.equal(0); // undecided
@@ -86,12 +87,11 @@ for (const [name, open] of [
         EntryStatus.Eliminated,
         EntryStatus.Registered,
         EntryStatus.Eliminated,
-        EntryStatus.Withdrawn,
         EntryStatus.NoShow,
       ]);
       const v = await verifyTournament(w.stranger, 0);
       expect(v.problems).to.deep.equal([]);
-      expect(v.standings.map((s) => s.place)).to.deep.equal([2, 1, 3, 0, 0]);
+      expect(v.standings.map((s) => s.place)).to.deep.equal([2, 1, 3, 0]);
       for (const s of v.standings) expect(await w.stranger.placeOf(0, s.entryIdx)).to.equal(s.place);
       expect(v.amendments.map((a) => a.reason)).to.deep.equal(["seats transposed"]);
     });
@@ -125,6 +125,25 @@ for (const [name, open] of [
       expect(await w.stranger.events({ tournamentId: 0, names: ["Eliminated"] })).to.deep.equal([]);
     });
 
+    it("undoes busts, latest first, until the result is finished", async () => {
+      await field(3);
+      await w.director.startTournament(0);
+      await w.director.closeLateReg(0);
+      expect(await outcome(w.director.undoElimination(0))).to.equal("NothingToUndo");
+      await submitOrder(w.director, 0, [ko(2, 0), ko(1, 0)]);
+      expect(await outcome(w.players[0].undoElimination(0))).to.equal("NotDirector");
+      await w.director.undoElimination(0);
+      await w.director.undoElimination(0);
+      expect((await w.stranger.tournament(0))!.orderHash).to.equal(ZERO_HASH);
+
+      await submitOrder(w.director, 0, [ko(1, 2), ko(2, 0)]); // the corrected order
+      await w.director.finish(0, ROOT);
+      expect(await outcome(w.director.undoElimination(0))).to.equal("WrongStatus");
+      const v = await verifyTournament(w.stranger, 0);
+      expect(v.problems).to.deep.equal([]);
+      expect(v.standings.map((s) => s.place)).to.deep.equal([1, 3, 2]);
+    });
+
     it("lets a director cancel, and keeps the reason", async () => {
       await w.director.cancelTournament(0, "venue closed");
       const [e] = await w.stranger.events({ names: ["TournamentCancelled"] });
@@ -146,7 +165,7 @@ for (const [name, open] of [
       await w.players[0].startTournament(0);
       await w.superuser.closeSeason(0);
       expect((await w.stranger.season(0))!).to.deep.equal({
-        id: 0, startsAt: 1000, endsAt: 2000, tournamentCount: 1, open: false,
+        id: 0, startsAt: 1000, endsAt: FAR, tournamentCount: 1, open: false,
       });
       expect(await outcome(w.superuser.createTournament(0, next))).to.equal("SeasonClosedError");
     });

@@ -45,7 +45,7 @@ async function main() {
   // --- one-time per player, ever
   let claim = 0;
   for (let i = 0; i < FIELD; i++) {
-    claim += await g(registry.connect(players[i]).claimUsername(name32(`p${i}`)));
+    claim += await g(registry.connect(players[i]).claimUsername(name32(`p-${i}`)));
   }
 
   /** Runs one whole tournament and returns its gas, excluding username claims. */

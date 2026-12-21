@@ -1,110 +1,43 @@
 # Open issues
 
-From the code review of 2026-12-21. Line numbers are as of that date.
-Updated the same day, when the SQLite backend was added.
+From the code review of 2026-12-21. All ten issues it found have been addressed in the source.
+What follows is what is still open or worth knowing.
 
-| # | Issue | Where | Priority |
-|---|---|---|---|
-| 1 | Anyone can drain the paymaster | `contracts/TournamentPaymaster.sol:94` | High |
-| 2 | Usernames accept any bytes | `contracts/PlayerRegistry.sol:50` | High |
-| 3 | Cooldown blocks new players from registering | `deploy/001_deploy_core.ts:31` | Medium |
-| 5 | `AMOUNT=0` withdraws the whole balance | `scripts/paymaster-admin.ts:77` | Medium |
-| 6 | Register/withdraw loops can fill the entry list | `contracts/TournamentManager.sol:250` | Medium |
-| 7 | A mistaken bust cannot be corrected | `contracts/TournamentManager.sol:324` | Medium |
-| 8 | Season end dates are not enforced | `contracts/TournamentManager.sol:176` | Low |
-| 9 | A credited eliminator can become a no-show | `contracts/TournamentManager.sol:291` | Low |
+**Contracts already deployed keep the old behaviour.** The contracts changed, so a deployment
+needs all three replaced; usernames claimed on an old registry do not carry over.
 
-## High
+## Still to do
 
-### 1. Anyone can drain the paymaster
+- **Test on Sepolia.** The paymaster now reads the registry and the sender's code during
+  validation. This works on anvil-zksync but has not been run on a public network.
+- **Passkey accounts are not sponsored yet.** Only plain accounts are, unless their code hash is
+  approved with `setApprovedAccountCode`. Before approving a smart account such as zkSync SSO,
+  check that it can only execute the call it declares. A proxy whose owner can change its
+  implementation cannot promise that.
+- **Replace the key in `.env`.** The commented-out private key on line 2 was printed in a Claude
+  Code session during the review. Replace it if it controls anything of value, then delete it.
 
-The cooldown is per address, and new addresses are free. An attacker can send one sponsored
-call from each of thousands of wallets, at up to 3,000,000 gas each. Calls that revert during
-execution still cost the paymaster. Once it is empty, players without ETH cannot transact.
+## Accepted limits
 
-**Suggested fix:** add a global spending cap per day. Consider sponsoring only approved
-players, or requiring a registered player for `register` and `withdraw`. Until then, keep the
-balance small and use `ACTION=pause` between events.
+- **An abuser can still use up a day.** The daily budget bounds the money lost, not the
+  disruption: whoever exhausts the budget, or the 100 newcomer claims, blocks sponsorship until
+  midnight UTC. Deactivate abusive players, or `ACTION=pause`.
+- **A mistake found after `finish()`** cannot be undone. Lock and publish an amendment.
+- **SQLite mode** catches accidents, but whoever runs the server can rewrite its records.
 
-### 2. Usernames accept any bytes
+## Fixed
 
-`claimUsername()` rejects only an all-zero name.
+| # | Issue | How |
+|---|---|---|
+| 1 | Anyone could drain the paymaster | Audience per call, plain accounts only, daily budget, newcomer limit |
+| 2 | Usernames accepted any bytes | 3 to 31 of letters, digits, `_`, `.`, `-` |
+| 3 | Cooldown blocked new players | One cooldown per call |
+| 4 | Directors without ETH could not cancel | Sponsored |
+| 5 | `AMOUNT=0` withdrew everything | Refused; `AMOUNT=all` to empty it |
+| 6 | Entry list could be flooded | A returning player reuses their entry |
+| 7 | A mistaken bust could not be corrected | `undoElimination`, latest first, before `finish()` |
+| 8 | Season end dates not enforced | No tournament is created or started after the end |
+| 9 | A credited eliminator could become a no-show | Refused |
+| 10 | Type errors in the tests | Fixed |
 
-- Hidden characters allow lookalikes: `zoe` followed by a NUL and `0x01` is a different player
-  from `zoe`, but can look the same on screen.
-- The documented 31-byte limit is not enforced. A full 32-byte name makes ethers'
-  `decodeBytes32String` throw, which could break any page that lists the player.
-
-**Suggested fix:** allow only a strict set of printable characters, with nothing but zeros
-after the name, and require the last byte to be zero. Names already claimed are unaffected, so
-clients should also decode names defensively.
-
-**Now:** the SQLite server enforces this, and `ContractLedger` checks and decodes names safely. Anyone
-calling the contract directly can still claim any bytes, so the contract fix is still needed.
-
-## Medium
-
-### 3. Cooldown blocks new players from registering
-
-The default 60-second cooldown covers all sponsored calls from a sender, so claiming a
-username blocks the `register()` that normally follows. The live-node tests mostly run with a
-cooldown of 0, so their happy path does not show this.
-
-**Suggested fix:** track the cooldown per function, or allow a small burst. Setting a shorter
-`COOLDOWN` at deployment is a stopgap.
-
-### 5. `AMOUNT=0` withdraws the whole balance
-
-The script passes 0 to the contract, which treats it as "everything". Leaving `AMOUNT` out does
-the same.
-
-**Suggested fix:** reject zero, and require an explicit `AMOUNT=all` for a full withdrawal.
-
-### 6. Register/withdraw loops can fill the entry list
-
-Each `register()` adds an entry and `withdraw()` leaves the old one in place. Before the start,
-one player paying their own gas can loop the two. The list may become too large for
-`allEntries()` to return, and at 65,535 entries nobody else can register (`FieldFull`).
-
-**Suggested fix:** reuse the player's withdrawn entry when they register again, or cap the
-number of registrations per player. Both backends behave the same, so change both. In SQLite mode
-the request limit slows this down but does not prevent it.
-
-### 7. A mistaken bust cannot be corrected
-
-Once a bust is recorded, the only options are to cancel the tournament, or to lock the wrong
-result and publish an amendment. After `finish()`, cancelling is not possible either.
-
-**Decision needed:** this may be an acceptable trade-off for a public record. If not, one option
-is a way to undo the latest bust before `finish()`. That would also need changes to the order
-hash and to how clients replay `Eliminated` events, in both backends.
-
-## Low
-
-### 8. Season end dates are not enforced
-
-Tournaments can be created and filled in a season whose `endsAt` has passed. Only
-`closeSeason()` stops new tournaments. Either enforce the date or document it as informational.
-
-### 9. A credited eliminator can become a no-show
-
-While late registration is open, a player credited with a knockout can still be marked as a
-no-show. This contradicts the rule in `eliminate()` that an eliminator must have played.
-
-**Suggested fix:** record that an entry has been credited, and refuse to mark it as a no-show.
-
-## Housekeeping
-
-- `.env` has a commented-out private key on line 2, which was printed in a Claude Code session
-  during the review. Replace it if it controls anything of value, then delete the line.
-
-## Fixed on 2026-12-21
-
-These fixes are in the source only. Contracts already deployed keep the old behaviour.
-
-- A busted player could re-enter a freezeout while late registration was open.
-- Directors without ETH could not cancel (issue 4): new deployments sponsor `cancelTournament`. For
-  an existing paymaster, the owner can call `setAllowed`.
-- Two type errors in the tests (issue 10).
-- `closeLateReg()` could be called before the start, which let the closed field shrink and
-  blocked no-show removal.
+Also fixed the same day: re-entry after a bust, and closing registration before the start.

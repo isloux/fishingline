@@ -43,6 +43,8 @@ export function plan(r: Rng): Plan {
   let nextSlot = 0;
 
   const survivors = () => entries.map((e, i) => (e.st === "reg" ? i : -1)).filter((i) => i >= 0);
+  /** Someone credited with a knockout played, so cannot be a no-show. */
+  const uncredited = () => survivors().filter((i) => !order.some((b) => b.by === i));
   const register = () => {
     ops.push({ k: "register", slot: nextSlot });
     entries.push({ slot: nextSlot++, st: "reg" });
@@ -76,8 +78,8 @@ export function plan(r: Rng): Plan {
     const roll = r.next();
     if (roll < 0.3 && nextSlot < MAX_SLOTS) {
       register();
-    } else if (roll < 0.5 && survivors().length >= 2) {
-      const idx = r.pick(survivors());
+    } else if (roll < 0.5 && survivors().length >= 2 && uncredited().length) {
+      const idx = r.pick(uncredited());
       ops.push({ k: "noshow", idx });
       entries[idx].st = "ns";
     } else if (survivors().length >= 2) {

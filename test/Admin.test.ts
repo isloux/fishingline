@@ -569,8 +569,9 @@ describe("paymaster administration", () => {
 
     paymaster = await (
       await ethers.getContractFactory("TournamentPaymaster")
-    ).deploy(owner.address, 60, 3_000_000n);
-    await paymaster.setAllowed(target, SEL, true);
+    ).deploy(owner.address, await registry.getAddress(), 60, 3_000_000n, ethers.parseEther("10"), 10);
+    await registry.connect(sender).claimUsername(name32("sender"));
+    await paymaster.setAllowed(target, SEL, 2); // Audience.Player
     await owner.sendTransaction({ to: await paymaster.getAddress(), value: ethers.parseEther("1") });
 
     await impersonateAccount(BOOTLOADER);
@@ -683,8 +684,11 @@ describe("paymaster administration", () => {
     it("refuses everyone else", async () => {
       const p = paymaster.connect(stranger);
       const calls: (() => Promise<unknown>)[] = [
-        () => p.setAllowed(target, SEL, false),
-        () => p.setAllowedBatch(target, [SEL], false),
+        () => p.setAllowed(target, SEL, 0),
+        () => p.setAllowedBatch(target, [SEL], 0),
+        () => p.setApprovedAccountCode(ethers.ZeroHash, true),
+        () => p.setDailyBudget(0),
+        () => p.setNewcomerDailyLimit(0),
         () => p.setOperator(stranger.address, true),
         () => p.setCooldown(0),
         () => p.setMaxSponsoredGas(1),

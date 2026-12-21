@@ -14,6 +14,8 @@ import { MAX_SLOTS, Rng, plan, rng } from "../helpers/tournamentPlan";
 const SEED = Number(process.env.SEED ?? 20260601);
 const ROUNDS = Number(process.env.ROUNDS ?? 10);
 const STEPS = 150;
+/** A season end far ahead of both clocks; small numbers are seasons already over. */
+const FAR = 4_000_000_000;
 
 describe("backend parity", () => {
   let worlds: [World, World];
@@ -82,7 +84,7 @@ describe("backend parity", () => {
       this.timeout(120_000);
       await open(MAX_SLOTS);
       const director = async (w: World) => (await w.director.me())!.account;
-      await both((w) => w.superuser.createSeason(1, 2), "season");
+      await both((w) => w.superuser.createSeason(1, FAR), "season");
 
       for (let round = 0; round < ROUNDS; round++) {
         const p = plan(rng(SEED + round));
@@ -109,6 +111,35 @@ describe("backend parity", () => {
       }
       await compareEverything();
     });
+  });
+
+  it("agree on the rules random calls seldom reach", async () => {
+    await open(4);
+    const director = async (w: World) => (await w.director.me())!.account;
+    const same = async (call: (w: World) => Promise<unknown>, code = "ok") =>
+      expect(await both(call, code)).to.equal(code);
+    const out = (entryIdx: number, by: number) => (w: World) => w.director.eliminate(0, [{ entryIdx, by }]);
+
+    await same((w) => w.superuser.createSeason(1, FAR));
+    await same((w) => w.superuser.createSeason(1, 2)); // already over
+    await same(async (w) => w.superuser.createTournament(1, await director(w)), "SeasonEnded");
+    await same(async (w) => w.superuser.createTournament(0, await director(w)));
+    for (let i = 0; i < 4; i++) await same((w) => w.players[i].register(0));
+
+    await same((w) => w.players[3].withdraw(0));
+    await same((w) => w.players[3].withdraw(0), "NoActiveEntry");
+    await same((w) => w.players[3].register(0));
+    await same((w) => w.director.startTournament(0));
+    await same(out(3, 2));
+    await same((w) => w.director.markNoShow(0, [2]), "HasKnockouts");
+    await same(out(1, 2));
+    await same((w) => w.director.undoElimination(0));
+    await same((w) => w.director.markNoShow(0, [2]), "HasKnockouts"); // one credit is left
+    await same((w) => w.director.undoElimination(0));
+    await same((w) => w.director.markNoShow(0, [2]));
+    await same((w) => w.players[2].register(0));
+    await same((w) => w.director.cancelTournament(0, "venue closed"));
+    await compareEverything();
   });
 
   describe("arbitrary calls", () => {
@@ -145,7 +176,8 @@ describe("backend parity", () => {
         [10, "lockResults", (w) => boss(w).lockResults(t)],
         [3, "amend", (w) => boss(w).amend(t, ZERO_HASH, "why")],
         [1, "cancelTournament", (w) => actor(w).cancelTournament(t, "why")],
-        [2, "createSeason", ((end) => (w: World) => boss(w).createSeason(5, end))(r.int(4, 7))],
+        [2, "createSeason", ((end) => (w: World) => boss(w).createSeason(5, end))(r.pick([4, 5, 6, FAR, FAR]))],
+        [12, "undoElimination", (w) => dir(w).undoElimination(t)],
         [2, "closeSeason", ((s) => (w: World) => boss(w).closeSeason(s))(r.int(0, 4))],
         [6, "createTournament", ((s) => async (w: World) =>
           boss(w).createTournament(s, nobody ? "" : await account(w)))(r.int(0, 3))],
@@ -165,7 +197,7 @@ describe("backend parity", () => {
         const r = rng(seed);
         await open(PLAYERS);
         const dirId = async (w: World) => (await w.director.me())!.account;
-        await both((w) => w.superuser.createSeason(1, 2), "season");
+        await both((w) => w.superuser.createSeason(1, FAR), "season");
         await both(async (w) => w.superuser.createTournament(0, await dirId(w)), "tournament");
         for (let i = 0; i < STEPS; i++) {
           const [name, call] = randomCall(r);
@@ -184,10 +216,10 @@ describe("backend parity", () => {
         "ok", "AlreadyEntered", "BadEliminator", "BadEntryIndex", "BadSchedule", "EmptyBatch", "EntryNotActive",
         "LateRegHasClosed", "LateRegStillOpen", "NoActiveEntry", "NotDirector", "NotFinished",
         "NotRegisteredPlayer", "OwnableUnauthorizedAccount", "PlayerInactive", "SeasonClosedError",
-        "SelfElimination", "UnknownPlayer", "UnknownSeason", "UnknownTournament", "WouldLeaveNoSurvivor", "WrongStatus",
+        "SelfElimination", "NothingToUndo", "UnknownPlayer", "UnknownSeason", "UnknownTournament", "WouldLeaveNoSurvivor", "WrongStatus",
       ]);
-      // Finishing, locking and amending are covered by the complete tournaments above.
-      for (const m of ["cancelTournament", "markNoShow", "eliminate", "closeLateReg"]) {
+      // The rest is covered by the complete and scripted tournaments above.
+      for (const m of ["markNoShow", "eliminate", "closeLateReg", "undoElimination"]) {
         expect(seen.has(`${m}: ok`), `${m} never succeeded`).to.equal(true);
       }
     });

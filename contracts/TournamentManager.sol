@@ -68,6 +68,7 @@ contract TournamentManager is Ownable2Step {
         EntryStatus status;
         uint16 elimPosPlus1; // position in the elimination order, + 1; 0 means not eliminated
         uint16 eliminatedBy; // entry index of the knockout player, or NO_ELIMINATOR
+        uint16 knockouts; // busts credited to this entry, which proves it played
     }
 
     /// @notice One recorded bust: who went out, and who put them out.
@@ -90,9 +91,9 @@ contract TournamentManager is Ownable2Step {
     mapping(uint32 tournamentId => Tournament) public tournaments;
 
     mapping(uint32 tournamentId => Entry[]) private _entries;
-    /// @dev tournamentId => player => entryIdx + 1 for the entry that blocks another
-    ///      register(); 0 means none. Cleared on withdrawal and no-show, but deliberately kept
-    ///      on elimination: a freezeout has no re-entry, even while late registration is open.
+    /// @dev tournamentId => player => entryIdx + 1 of the player's one entry; 0 means they
+    ///      never entered. A player who withdrew or was a no-show gets the same entry back,
+    ///      so repeating register() and withdraw() cannot grow the list.
     mapping(uint32 => mapping(bytes32 => uint32)) private _activeEntryPlus1;
 
     event SeasonCreated(uint32 indexed seasonId, uint64 startsAt, uint64 endsAt);
@@ -116,6 +117,9 @@ contract TournamentManager is Ownable2Step {
     event Eliminated(
         uint32 indexed tournamentId, uint16 entryIdx, bytes32 indexed player, uint16 elimPos, uint16 eliminatedBy
     );
+
+    /// @dev The latest bust was taken back; clients replaying the order drop it too.
+    event EliminationUndone(uint32 indexed tournamentId, uint16 entryIdx, bytes32 indexed player, uint16 elimPos);
 
     event ResultsFinalized(uint32 indexed tournamentId, bytes32 logRoot);
     event ResultsLocked(uint32 indexed tournamentId, bytes32 resultsHash, bytes32 logRoot);
@@ -141,6 +145,11 @@ contract TournamentManager is Ownable2Step {
     error FieldFull();
     error SelfElimination();
     error BadEliminator();
+    error SeasonEnded();
+    error HasKnockouts();
+    error NothingToUndo();
+    error NotLatestElimination();
+    error BadPreviousHash();
 
     constructor(address initialOwner, IPlayerRegistry registry_) Ownable(initialOwner) {
         registry = registry_;
@@ -180,6 +189,7 @@ contract TournamentManager is Ownable2Step {
     {
         if (seasonId >= seasonCount) revert UnknownSeason();
         if (!seasons[seasonId].open) revert SeasonClosedError();
+        if (block.timestamp > seasons[seasonId].endsAt) revert SeasonEnded();
         if (director == address(0)) revert NotDirector();
 
         t = tournamentCount++;
@@ -204,6 +214,7 @@ contract TournamentManager is Ownable2Step {
     function startTournament(uint32 t) external onlyDirector(t) {
         Tournament storage tn = tournaments[t];
         if (tn.status != TournamentStatus.Registering) revert WrongStatus();
+        if (block.timestamp > seasons[tn.seasonId].endsAt) revert SeasonEnded();
         tn.status = TournamentStatus.Running;
         emit TournamentStarted(t);
     }
@@ -242,9 +253,18 @@ contract TournamentManager is Ownable2Step {
         bytes32 player = registry.userIdOf(msg.sender);
         if (player == bytes32(0)) revert NotRegisteredPlayer();
         if (!registry.isActive(player)) revert PlayerInactive();
-        if (_activeEntryPlus1[t][player] != 0) revert AlreadyEntered();
-
         Entry[] storage es = _entries[t];
+        uint32 plus1 = _activeEntryPlus1[t][player];
+        if (plus1 != 0) {
+            entryIdx = uint16(plus1 - 1);
+            Entry storage old = es[entryIdx];
+            if (old.status != EntryStatus.Withdrawn && old.status != EntryStatus.NoShow) revert AlreadyEntered();
+            old.registeredAt = uint64(block.timestamp);
+            old.status = EntryStatus.Registered;
+            tn.confirmedCount += 1;
+            emit Registered(t, entryIdx, player);
+            return entryIdx;
+        }
         if (es.length >= type(uint16).max) revert FieldFull();
         entryIdx = uint16(es.length);
         es.push(
@@ -253,7 +273,8 @@ contract TournamentManager is Ownable2Step {
                 registeredAt: uint64(block.timestamp),
                 status: EntryStatus.Registered,
                 elimPosPlus1: 0,
-                eliminatedBy: NO_ELIMINATOR
+                eliminatedBy: NO_ELIMINATOR,
+                knockouts: 0
             })
         );
 
@@ -275,9 +296,10 @@ contract TournamentManager is Ownable2Step {
         uint32 plus1 = _activeEntryPlus1[t][player];
         if (plus1 == 0) revert NoActiveEntry();
         uint16 entryIdx = uint16(plus1 - 1);
+        Entry storage e = _entries[t][entryIdx];
+        if (e.status != EntryStatus.Registered) revert NoActiveEntry();
 
-        _entries[t][entryIdx].status = EntryStatus.Withdrawn;
-        delete _activeEntryPlus1[t][player];
+        e.status = EntryStatus.Withdrawn;
         tn.confirmedCount -= 1;
 
         emit Withdrawn(t, entryIdx, player);
@@ -302,12 +324,13 @@ contract TournamentManager is Ownable2Step {
             if (idx >= es.length) revert BadEntryIndex();
             Entry storage e = es[idx];
             if (e.status != EntryStatus.Registered) revert EntryNotActive();
+            // Someone credited with a knockout was at the table.
+            if (e.knockouts != 0) revert HasKnockouts();
             // Someone has to win: removing this entry must leave at least one standing.
             // Without this, the last survivor could be removed and finish() could never succeed.
             if (uint256(tn.confirmedCount) < uint256(tn.eliminatedCount) + 2) revert WouldLeaveNoSurvivor();
 
             e.status = EntryStatus.NoShow;
-            delete _activeEntryPlus1[t][e.player];
             tn.confirmedCount -= 1;
 
             emit NoShowRemoved(t, idx, e.player);
@@ -348,6 +371,7 @@ contract TournamentManager is Ownable2Step {
                 // in one hand A can bust to B and B to C, whatever order they are recorded in.
                 EntryStatus bs = es[by].status;
                 if (bs != EntryStatus.Registered && bs != EntryStatus.Eliminated) revert BadEliminator();
+                es[by].knockouts += 1;
             }
 
             // Someone has to win: after this bust at least one entry must remain standing.
@@ -368,6 +392,33 @@ contract TournamentManager is Ownable2Step {
 
         tn.orderHash = h;
         tn.eliminatedCount = uint16(count);
+    }
+
+    /// @notice Take back the most recent bust, to correct a mistake. Repeat to go further.
+    /// @dev The running hash cannot be reversed, so the director supplies the value it had
+    ///      before this bust; it is accepted only if folding the bust onto it gives the
+    ///      current head. Undoing is on the record, and is impossible after finish().
+    function undoElimination(uint32 t, uint16 entryIdx, bytes32 previousHash) external onlyDirector(t) {
+        Tournament storage tn = tournaments[t];
+        if (tn.status != TournamentStatus.Running) revert WrongStatus();
+        uint16 count = tn.eliminatedCount;
+        if (count == 0) revert NothingToUndo();
+
+        Entry[] storage es = _entries[t];
+        if (entryIdx >= es.length) revert BadEntryIndex();
+        Entry storage e = es[entryIdx];
+        if (e.elimPosPlus1 != count) revert NotLatestElimination();
+        uint16 by = e.eliminatedBy;
+        if (keccak256(abi.encode(previousHash, entryIdx, by)) != tn.orderHash) revert BadPreviousHash();
+
+        if (by != NO_ELIMINATOR) es[by].knockouts -= 1;
+        e.status = EntryStatus.Registered;
+        e.elimPosPlus1 = 0;
+        e.eliminatedBy = NO_ELIMINATOR;
+        tn.orderHash = previousHash;
+        tn.eliminatedCount = count - 1;
+
+        emit EliminationUndone(t, entryIdx, e.player, count);
     }
 
     /// @notice Director seals the elimination order and publishes the local log's hash chain.
@@ -459,7 +510,7 @@ contract TournamentManager is Ownable2Step {
         uint32 plus1 = _activeEntryPlus1[t][player];
         if (plus1 == 0) return (false, 0);
         entryIdx = uint16(plus1 - 1);
-        // The mapping outlives an elimination, so the entry's own status decides.
+        // The mapping is never cleared, so the entry's own status decides.
         if (_entries[t][entryIdx].status != EntryStatus.Registered) return (false, 0);
         return (true, entryIdx);
     }

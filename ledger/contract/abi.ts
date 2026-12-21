@@ -23,6 +23,11 @@ export const registryAbi: any[] = [
     "type": "error"
   },
   {
+    "inputs": [],
+    "name": "InvalidUsername",
+    "type": "error"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -477,6 +482,11 @@ export const managerAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "BadPreviousHash",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "BadSchedule",
     "type": "error"
   },
@@ -493,6 +503,11 @@ export const managerAbi: any[] = [
   {
     "inputs": [],
     "name": "FieldFull",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "HasKnockouts",
     "type": "error"
   },
   {
@@ -522,7 +537,17 @@ export const managerAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "NotLatestElimination",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "NotRegisteredPlayer",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NothingToUndo",
     "type": "error"
   },
   {
@@ -555,6 +580,11 @@ export const managerAbi: any[] = [
   {
     "inputs": [],
     "name": "SeasonClosedError",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SeasonEnded",
     "type": "error"
   },
   {
@@ -636,6 +666,37 @@ export const managerAbi: any[] = [
       }
     ],
     "name": "Eliminated",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "uint32",
+        "name": "tournamentId",
+        "type": "uint32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint16",
+        "name": "entryIdx",
+        "type": "uint16"
+      },
+      {
+        "indexed": true,
+        "internalType": "bytes32",
+        "name": "player",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint16",
+        "name": "elimPos",
+        "type": "uint16"
+      }
+    ],
+    "name": "EliminationUndone",
     "type": "event"
   },
   {
@@ -1019,6 +1080,11 @@ export const managerAbi: any[] = [
             "internalType": "uint16",
             "name": "eliminatedBy",
             "type": "uint16"
+          },
+          {
+            "internalType": "uint16",
+            "name": "knockouts",
+            "type": "uint16"
           }
         ],
         "internalType": "struct TournamentManager.Entry[]",
@@ -1257,6 +1323,11 @@ export const managerAbi: any[] = [
           {
             "internalType": "uint16",
             "name": "eliminatedBy",
+            "type": "uint16"
+          },
+          {
+            "internalType": "uint16",
+            "name": "knockouts",
             "type": "uint16"
           }
         ],
@@ -1594,6 +1665,29 @@ export const managerAbi: any[] = [
         "internalType": "uint32",
         "name": "t",
         "type": "uint32"
+      },
+      {
+        "internalType": "uint16",
+        "name": "entryIdx",
+        "type": "uint16"
+      },
+      {
+        "internalType": "bytes32",
+        "name": "previousHash",
+        "type": "bytes32"
+      }
+    ],
+    "name": "undoElimination",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint32",
+        "name": "t",
+        "type": "uint32"
       }
     ],
     "name": "withdraw",
@@ -1612,6 +1706,11 @@ export const paymasterAbi: any[] = [
         "type": "address"
       },
       {
+        "internalType": "contract IRegistryView",
+        "name": "registry_",
+        "type": "address"
+      },
+      {
         "internalType": "uint64",
         "name": "cooldown_",
         "type": "uint64"
@@ -1620,10 +1719,30 @@ export const paymasterAbi: any[] = [
         "internalType": "uint256",
         "name": "maxSponsoredGas_",
         "type": "uint256"
+      },
+      {
+        "internalType": "uint128",
+        "name": "dailyBudget_",
+        "type": "uint128"
+      },
+      {
+        "internalType": "uint32",
+        "name": "newcomerDailyLimit_",
+        "type": "uint32"
       }
     ],
     "stateMutability": "nonpayable",
     "type": "constructor"
+  },
+  {
+    "inputs": [],
+    "name": "AccountNotSupported",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BudgetExhausted",
+    "type": "error"
   },
   {
     "inputs": [],
@@ -1652,7 +1771,17 @@ export const paymasterAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "NewcomerLimitReached",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "OnlyBootloader",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "OperatorOnly",
     "type": "error"
   },
   {
@@ -1684,6 +1813,11 @@ export const paymasterAbi: any[] = [
   },
   {
     "inputs": [],
+    "name": "PlayerOnly",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "ShortPaymasterInput",
     "type": "error"
   },
@@ -1702,6 +1836,25 @@ export const paymasterAbi: any[] = [
     "inputs": [
       {
         "indexed": true,
+        "internalType": "bytes32",
+        "name": "codeHash",
+        "type": "bytes32"
+      },
+      {
+        "indexed": false,
+        "internalType": "bool",
+        "name": "approved",
+        "type": "bool"
+      }
+    ],
+    "name": "AccountCodeSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
         "internalType": "address",
         "name": "target",
         "type": "address"
@@ -1714,9 +1867,9 @@ export const paymasterAbi: any[] = [
       },
       {
         "indexed": false,
-        "internalType": "bool",
-        "name": "allowed",
-        "type": "bool"
+        "internalType": "enum TournamentPaymaster.Audience",
+        "name": "audience",
+        "type": "uint8"
       }
     ],
     "name": "CallAllowed",
@@ -1733,6 +1886,19 @@ export const paymasterAbi: any[] = [
       }
     ],
     "name": "CooldownSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint128",
+        "name": "budget",
+        "type": "uint128"
+      }
+    ],
+    "name": "DailyBudgetSet",
     "type": "event"
   },
   {
@@ -1765,6 +1931,19 @@ export const paymasterAbi: any[] = [
       }
     ],
     "name": "MaxSponsoredGasSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint32",
+        "name": "limit",
+        "type": "uint32"
+      }
+    ],
+    "name": "NewcomerDailyLimitSet",
     "type": "event"
   },
   {
@@ -1897,6 +2076,25 @@ export const paymasterAbi: any[] = [
   {
     "inputs": [
       {
+        "internalType": "bytes32",
+        "name": "",
+        "type": "bytes32"
+      }
+    ],
+    "name": "approvedAccountCode",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "",
         "type": "address"
@@ -1907,12 +2105,25 @@ export const paymasterAbi: any[] = [
         "type": "bytes4"
       }
     ],
-    "name": "allowed",
+    "name": "audienceOf",
     "outputs": [
       {
-        "internalType": "bool",
+        "internalType": "enum TournamentPaymaster.Audience",
         "name": "",
-        "type": "bool"
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "budgetDay",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
       }
     ],
     "stateMutability": "view",
@@ -1932,11 +2143,29 @@ export const paymasterAbi: any[] = [
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "dailyBudget",
+    "outputs": [
+      {
+        "internalType": "uint128",
+        "name": "",
+        "type": "uint128"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
         "name": "",
         "type": "address"
+      },
+      {
+        "internalType": "bytes4",
+        "name": "",
+        "type": "bytes4"
       }
     ],
     "name": "lastSponsoredAt",
@@ -1958,6 +2187,19 @@ export const paymasterAbi: any[] = [
         "internalType": "uint256",
         "name": "",
         "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "newcomerDailyLimit",
+    "outputs": [
+      {
+        "internalType": "uint32",
+        "name": "",
+        "type": "uint32"
       }
     ],
     "stateMutability": "view",
@@ -2142,6 +2384,48 @@ export const paymasterAbi: any[] = [
     "type": "function"
   },
   {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "sender",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes4",
+        "name": "selector",
+        "type": "bytes4"
+      }
+    ],
+    "name": "refusalFor",
+    "outputs": [
+      {
+        "internalType": "bytes4",
+        "name": "",
+        "type": "bytes4"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "registry",
+    "outputs": [
+      {
+        "internalType": "contract IRegistryView",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [],
     "name": "renounceOwnership",
     "outputs": [],
@@ -2161,9 +2445,9 @@ export const paymasterAbi: any[] = [
         "type": "bytes4"
       },
       {
-        "internalType": "bool",
-        "name": "isAllowed",
-        "type": "bool"
+        "internalType": "enum TournamentPaymaster.Audience",
+        "name": "audience",
+        "type": "uint8"
       }
     ],
     "name": "setAllowed",
@@ -2184,12 +2468,30 @@ export const paymasterAbi: any[] = [
         "type": "bytes4[]"
       },
       {
-        "internalType": "bool",
-        "name": "isAllowed",
-        "type": "bool"
+        "internalType": "enum TournamentPaymaster.Audience",
+        "name": "audience",
+        "type": "uint8"
       }
     ],
     "name": "setAllowedBatch",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "codeHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "bool",
+        "name": "approved",
+        "type": "bool"
+      }
+    ],
+    "name": "setApprovedAccountCode",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -2210,12 +2512,38 @@ export const paymasterAbi: any[] = [
   {
     "inputs": [
       {
+        "internalType": "uint128",
+        "name": "budget",
+        "type": "uint128"
+      }
+    ],
+    "name": "setDailyBudget",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "uint256",
         "name": "maxGas",
         "type": "uint256"
       }
     ],
     "name": "setMaxSponsoredGas",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint32",
+        "name": "limit",
+        "type": "uint32"
+      }
+    ],
+    "name": "setNewcomerDailyLimit",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"
@@ -2249,6 +2577,19 @@ export const paymasterAbi: any[] = [
     "name": "setPaused",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "spendFloor",
+    "outputs": [
+      {
+        "internalType": "int256",
+        "name": "",
+        "type": "int256"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {

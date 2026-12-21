@@ -72,4 +72,6 @@ export const MIGRATIONS = [
   CREATE TRIGGER events_no_update BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
   CREATE TRIGGER events_no_delete BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
   `,
+  // A returning player takes their old entry back, whatever its status.
+  `CREATE INDEX entries_by_player ON entries (tournament_id, player);`,
 ];

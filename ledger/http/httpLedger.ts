@@ -50,6 +50,7 @@ export class HttpLedger implements T.Ledger {
   closeLateReg = (t: number) => this.call<void>("closeLateReg", t);
   markNoShow = (t: number, entryIdxs: number[]) => this.call<void>("markNoShow", t, entryIdxs);
   eliminate = (t: number, busts: T.Knockout[]) => this.call<void>("eliminate", t, busts);
+  undoElimination = (t: number) => this.call<void>("undoElimination", t);
   finish = (t: number, logRoot: T.Hex32) => this.call<void>("finish", t, logRoot);
   cancelTournament = (t: number, reason: string) => this.call<void>("cancelTournament", t, reason);
   createSeason = (startsAt: number, endsAt: number) => this.call<number>("createSeason", startsAt, endsAt);

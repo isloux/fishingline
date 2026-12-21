@@ -5,6 +5,7 @@ import { LedgerError } from "./types";
 
 export * from "./types";
 export * from "./hash";
+export * from "./order";
 export * from "./submit";
 export * from "./username";
 export * from "./verify";

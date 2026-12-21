@@ -2,9 +2,8 @@ import { decodeBytes32String, encodeBytes32String } from "ethers";
 import { LedgerError } from "./types";
 
 /**
- * Printable ASCII only, so no two names can look alike through hidden or lookalike
- * characters. The SQLite server enforces this. On zkSync only our client does: the
- * contract itself still accepts any bytes (OPEN_ISSUES.md, issue 2).
+ * A small set of ASCII only, so no two names can look alike through hidden or lookalike
+ * characters. PlayerRegistry and the SQLite server enforce the same rule.
  */
 const USERNAME = /^[A-Za-z0-9_.-]{3,31}$/;
 

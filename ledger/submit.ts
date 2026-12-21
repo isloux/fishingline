@@ -1,4 +1,5 @@
 import { Knockout, Ledger, LedgerError } from "./types";
+import { eliminationOrder } from "./order";
 
 /**
  * Records a whole elimination order, in as many calls as the backend needs.
@@ -7,9 +8,9 @@ import { Knockout, Ledger, LedgerError } from "./types";
  * the start of `order` and skipped. If it differs, nothing is sent and OrderMismatch is thrown.
  */
 export async function submitOrder(ledger: Ledger, t: number, order: Knockout[]): Promise<void> {
-  const recorded = await ledger.events({ tournamentId: t, names: ["Eliminated"] });
+  const recorded = eliminationOrder(await ledger.allEntries(t));
   const same = recorded.every(
-    (e, i) => order[i] && e.args.entryIdx === order[i].entryIdx && e.args.eliminatedBy === order[i].by
+    (e, i) => order[i] && e.entryIdx === order[i].entryIdx && e.eliminatedBy === order[i].by
   );
   if (!same) throw new LedgerError("OrderMismatch", "the eliminations already recorded differ from this order");
 

@@ -15,6 +15,8 @@ import { utils } from "zksync-ethers";
 import { managerAbi, paymasterAbi, registryAbi } from "./abi";
 import { checkUsername, decodeName, encodeName } from "../username";
 import * as T from "../types";
+import { foldOrder } from "../hash";
+import { eliminationOrder } from "../order";
 
 export interface ContractLedgerOptions {
   provider: Provider;
@@ -43,6 +45,7 @@ const SPONSORED = new Set([
   "eliminate",
   "finish",
   "cancelTournament",
+  "undoElimination",
 ]);
 
 const registryIface = new Interface(registryAbi);
@@ -56,7 +59,7 @@ const LOGS_PER_BLOCK = 2 ** 20;
 /** The zkSync backend: the three contracts, unchanged, behind the Ledger interface. */
 export class ContractLedger implements T.Ledger {
   readonly kind = "zksync" as const;
-  /** 59 busts took 1.76M gas on anvil-zksync, against the paymaster's default 3M cap. */
+  /** 60 busts, each crediting someone, took 1.3M gas on anvil-zksync; the paymaster caps at 3M. */
   readonly maxBatch = 60;
 
   private readonly registry: Contract;
@@ -123,6 +126,13 @@ export class ContractLedger implements T.Ledger {
   }
   async eliminate(t: number, busts: T.Knockout[]) {
     await this.write(this.manager, "eliminate", T.checkId(t), T.checkBatch(busts, this.maxBatch, T.checkKnockout));
+  }
+  async undoElimination(t: number) {
+    // The contract wants the running hash as it was before the latest bust.
+    const order = eliminationOrder(await this.allEntries(t));
+    const last = order.pop();
+    const before = foldOrder(order.map((e) => ({ entryIdx: e.entryIdx, by: e.eliminatedBy })));
+    await this.write(this.manager, "undoElimination", t, last?.entryIdx ?? 0, before);
   }
   async finish(t: number, logRoot: T.Hex32) {
     await this.write(this.manager, "finish", T.checkId(t), T.checkHex32(logRoot, "log root"));
@@ -320,7 +330,8 @@ export class ContractLedger implements T.Ledger {
       // A dry run first. It names the error if the contract would refuse, and saves the
       // paymaster from paying for a transaction that fails.
       await method.staticCall(...args);
-      const tx = await method.send(...args, SPONSORED.has(fn) ? this.sponsorship() : {});
+      const overrides = SPONSORED.has(fn) ? await this.sponsorship(contract, fn) : {};
+      const tx = await method.send(...args, overrides);
       const receipt = await tx.wait(1, this.opts.timeoutMs ?? 120_000);
       return receipt as ContractTransactionReceipt;
     });
@@ -330,8 +341,21 @@ export class ContractLedger implements T.Ledger {
    * The gas limit is explicit because estimation simulates at maximum gas, which the
    * paymaster's own GasLimitTooHigh check refuses.
    */
-  private sponsorship() {
+  private async sponsorship(contract: Contract, fn: string) {
     if (!this.opts.paymaster) return {};
+    // Ask first: a transaction the paymaster declines is just dropped, with no reason given.
+    const account = await this.opts.signer!.getAddress();
+    const paymaster = new Contract(this.opts.paymaster, paymasterIface, this.opts.provider);
+    const reason: string = await paymaster.refusalFor(
+      account,
+      await contract.getAddress(),
+      contract.interface.getFunction(fn)!.selector
+    );
+    if (reason !== "0x00000000") {
+      // Someone holding ETH, such as the superuser, pays for themselves instead.
+      if ((await this.opts.provider.getBalance(account)) > 0n) return {};
+      throw new T.LedgerError(paymasterIface.parseError(reason)?.name ?? "NotSponsored");
+    }
     return {
       gasLimit: this.opts.sponsoredGasLimit ?? 2_900_000n,
       customData: {
