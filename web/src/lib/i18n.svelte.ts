@@ -1,5 +1,5 @@
 const en = {
-  app: "GLPC", clubName: "Grands Lacs Poker Club", home: "Home", live: "Live",
+  app: "Fishing Line", clubName: "Grands Lacs Poker Club", home: "Home", live: "Live",
   next: "Next tournament", current: "Tournament under way", noNext: "No tournament planned", latest: "Latest tournaments",
   seeAll: "Full ranking", inPlay: "still playing", upcoming: "Coming up", trend: "Trend",
   lightTheme: "Light theme", darkTheme: "Dark theme", display: "Display", finalRanking: "Final ranking", welcome: "The club's official results",
@@ -95,7 +95,7 @@ const en = {
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
-  app: "GLPC", clubName: "Grands Lacs Poker Club", home: "Accueil", live: "Live",
+  app: "Fishing Line", clubName: "Grands Lacs Poker Club", home: "Accueil", live: "Live",
   next: "Prochain tournoi", current: "Tournoi en cours", noNext: "Aucun tournoi prévu", latest: "Derniers tournois",
   seeAll: "Classement complet", inPlay: "encore en jeu", upcoming: "À venir", trend: "Évolution",
   lightTheme: "Thème clair", darkTheme: "Thème sombre", display: "Affichage", finalRanking: "Classement final", welcome: "Les résultats officiels du club",

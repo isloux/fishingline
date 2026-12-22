@@ -47,7 +47,7 @@
 
 {#if !bare}
 <nav class="top" aria-label={t("app")}>
-  <a class="brand" href="/" aria-label={t("clubName")}><img src="/logo.jpg" alt="" width="56" height="56" /></a>
+  <a class="brand" href="/" aria-label={t("app")}><img src="/logo.jpg" alt="" width="56" height="56" /><span>{t("app")}</span></a>
   {#each items as i (i.icon)}
     <a class="pill-link" href={i.href} aria-current={i.active ? "page" : undefined}>{i.label}</a>
   {/each}
@@ -95,7 +95,8 @@
   nav a { text-decoration: none; }
 
   .top { display: none; align-items: center; gap: 0.25rem; height: 6rem; padding: 0 2rem; border-bottom: 1px solid var(--line); }
-  .brand { margin-right: 1.5rem; }
+  .brand { display: flex; align-items: center; gap: 0.75rem; margin-right: 1.5rem; font-size: 1.5rem; font-weight: 700; }
+  @media (max-width: 89.99rem) { .brand span { display: none; } }
   .brand img { display: block; border-radius: 50%; box-shadow: 0 0 0 1px rgba(245, 166, 35, 0.3); }
   .pill-link { padding: 0.65rem 1.1rem; border-radius: 1rem; font-size: 1.25rem; font-weight: 500; color: var(--soft); transition: background 0.2s, color 0.2s; }
   .pill-link:hover { background: var(--secondary); color: var(--text); }

@@ -1,5 +1,5 @@
 {
-  "name": "poker-tournament-ledger",
+  "name": "fishing-line",
   "version": "0.1.0",
   "private": true,
   "description": "On-chain notary for live Texas Hold'em freezeout tournaments on zkSync Era",

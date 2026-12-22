@@ -1,4 +1,4 @@
-# Poker tournament ledger
+# Fishing Line
 
 A record of live Texas Hold'em freezeout tournaments: who entered, and the order in which they
 were eliminated. Finishing places are derived from that order, and a locked result cannot be

@@ -18,7 +18,7 @@
   <div class="hero">
     <img src="/logo.jpg" alt="" width="176" height="176" />
     <p class="badge"><span>♦</span> {t("welcome")} <span>♦</span></p>
-    <h1>GLPC <span>{t("clubName")}</span></h1>
+    <h1>{t("app")} <span>{t("clubName")}</span></h1>
     <a class="button main" href="/account">{t("signIn")}</a>
   </div>
 </section>
