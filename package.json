@@ -2,6 +2,7 @@
   "name": "fishing-line",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "On-chain notary for live Texas Hold'em freezeout tournaments on zkSync Era",
   "scripts": {
     "compile": "hardhat compile",
