@@ -1,5 +1,6 @@
 import { expect } from "chai";
 import * as hre from "hardhat";
+import { time } from "@nomicfoundation/hardhat-network-helpers";
 import {
   EntryStatus,
   LEDGER_EVENTS,
@@ -183,7 +184,9 @@ for (const [name, open] of [
 
       const all = await w.stranger.events();
       expect(all.map((e) => e.seq)).to.deep.equal(all.map((e) => e.seq).sort((a, b) => a - b));
-      expect(Math.abs(all[0].at - Date.now() / 1000)).to.be.lessThan(3600);
+      // Seconds, by the backend's own clock: other suites move the test chain's forward.
+      const clocks = [Date.now() / 1000, await time.latest()];
+      expect(Math.min(...clocks.map((c) => Math.abs(all[0].at - c)))).to.be.lessThan(3600);
       for (const e of all) expect(LEDGER_EVENTS).to.include(e.name);
     });
 
